@@ -3,82 +3,279 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GYAANBOX | AI Study Assistant</title>
+    <title>GyaanBox | Premium AI Study Assistant</title>
     <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-    <div class="glass-bg"></div>
-    
-    <nav>
-        <div class="logo">GYAAN<span>BOX</span></div>
-        <div class="nav-links">
-            <button onclick="showSection('upload')">Upload</button>
-            <button onclick="showSection('quiz')">Quiz</button>
-            <button onclick="showSection('analytics')">Weakness</button>
-        </div>
-    </nav>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="logo-box">
+                <div class="logo-icon">🎓</div>
+                <div class="logo-text">Gyaan<span>Box</span></div>
+            </div>
 
-    <main id="main-content">
-        <!-- Upload Section -->
-        <section id="section-upload" class="active">
-            <div class="card glass">
-                <h1>Elevate Your Learning</h1>
-                <p>Upload your PDF notes and let GYAANBox transform them into an interactive study experience.</p>
-                <div class="drop-zone" id="drop-zone">
-                    <input type="file" id="file-input" accept=".pdf" hidden>
-                    <div class="drop-content">
-                        <div class="icon">📄</div>
-                        <p>Drag & Drop or Click to Upload</p>
+            <nav class="nav-menu">
+                <div class="nav-item active" onclick="showScreen('dashboard-screen')">
+                    <i class="fa-solid fa-house"></i> Dashboard
+                </div>
+                <div class="nav-item" onclick="showScreen('topics-screen')">
+                    <i class="fa-solid fa-book-open"></i> Topics
+                </div>
+                <div class="nav-item" onclick="startAdaptiveQuiz()">
+                    <i class="fa-solid fa-bolt"></i> Weak Areas
+                </div>
+                <div class="nav-item">
+                    <i class="fa-solid fa-clock-rotate-left"></i> History
+                </div>
+                <div class="nav-item">
+                    <i class="fa-solid fa-gear"></i> Settings
+                </div>
+            </nav>
+
+            <div style="margin-top: auto; padding-top: 2rem; border-top: 1px solid var(--border);">
+                <div class="topic-info">
+                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Arjun" style="width: 40px; border-radius: 50%;">
+                    <div>
+                        <div class="topic-name" style="font-size: 0.9rem;">Student</div>
+                        <div class="topic-subject">Active Learner</div>
                     </div>
                 </div>
-                <div id="upload-status"></div>
             </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="content-area">
             
-            <div id="topic-list-container" class="card glass hidden">
-                <h2>Extracted Topics</h2>
-                <div id="topics-grid" class="grid"></div>
-            </div>
-        </section>
+            <!-- Dashboard Screen -->
+            <section id="dashboard-screen" class="screen active">
+                <header class="top-header">
+                    <div class="welcome-section">
+                        <h1>Welcome back! 👋</h1>
+                        <p style="color: var(--text-secondary);">Your focus is 12% higher than last week. Ready for your study session?</p>
+                    </div>
+                    <div class="search-wrapper">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" placeholder="Search topics (CMD + K)">
+                    </div>
+                </header>
 
-        <!-- Quiz Section -->
-        <section id="section-quiz" class="hidden">
-            <div class="card glass quiz-controls">
-                <h2>Knowledge Check</h2>
-                <div class="controls">
-                    <select id="quiz-topic-select">
-                        <option value="full">All Topics</option>
-                        <option value="weakness">Adaptive (Weak Areas)</option>
-                    </select>
-                    <button class="btn-primary" onclick="startQuiz()">Generate MCQ</button>
+                <div class="dashboard-grid">
+                    <div class="glass-card upload-hero" onclick="openUpload()">
+                        <div class="upload-icon-circle">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <h2 style="font-family: 'Playfair Display', serif; margin-bottom: 0.5rem;">Upload Your Notes</h2>
+                        <p style="color: var(--text-secondary); margin-bottom: 1.5rem; max-width: 300px;">Instantly digitize textbooks with AI OCR and semantic mapping.</p>
+                        <button class="btn-primary">Upload PDF</button>
+                    </div>
+
+                    <div class="glass-card stat-card">
+                        <div class="stat-header">
+                            <span>Accuracy</span>
+                            <i class="fa-solid fa-bullseye"></i>
+                        </div>
+                        <div class="stat-value" id="stat-accuracy">78%</div>
+                        <div class="stat-trend trend-up">
+                            <i class="fa-solid fa-arrow-up"></i> 12% from last week
+                        </div>
+                    </div>
+
+                    <div class="glass-card stat-card">
+                        <div class="stat-header">
+                            <span>Topics Learned</span>
+                            <i class="fa-solid fa-book"></i>
+                        </div>
+                        <div class="stat-value" id="stat-topics">12</div>
+                        <div class="stat-trend trend-up">
+                            <i class="fa-solid fa-plus"></i> 3 this week
+                        </div>
+                    </div>
+                </div>
+
+                <div class="topics-section">
+                    <div class="section-header">
+                        <h2 style="font-family: 'Playfair Display', serif;">Your Study Library</h2>
+                        <div class="nav-item" style="font-size: 0.8rem; color: var(--accent);">View All <i class="fa-solid fa-chevron-right"></i></div>
+                    </div>
+                    <div class="topic-list" id="dashboard-topic-list">
+                        <!-- Topics injected here -->
+                        <div style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                            No topics yet. Upload a PDF to start!
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- All Topics Screen -->
+            <section id="topics-screen" class="screen">
+                <header class="top-header">
+                    <div class="welcome-section">
+                        <h1>All Study Topics</h1>
+                        <p style="color: var(--text-secondary);">Browse all your indexed knowledge modules.</p>
+                    </div>
+                </header>
+                <div class="topic-list" id="full-topic-list">
+                    <!-- All topics will be injected here -->
+                </div>
+            </section>
+
+            <!-- Topic Detail Screen -->
+            <section id="topic-detail-screen" class="screen">
+                <div class="nav-item" onclick="showScreen('dashboard-screen')" style="margin-bottom: 1rem; padding-left: 0;">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+                </div>
+                <div class="glass-card" style="margin-bottom: 2rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+                        <div>
+                            <h1 id="detail-topic-name" style="font-family: 'Playfair Display', serif; font-size: 2.5rem; margin-bottom: 0.5rem;">Topic Name</h1>
+                            <div id="detail-topic-subject" style="color: var(--accent); font-weight: 600;">Physics • Module 4</div>
+                        </div>
+                        <div style="display: flex; gap: 1rem;">
+                            <button class="btn-study" onclick="openAudio()"><i class="fa-solid fa-headphones"></i> Listen</button>
+                            <button class="btn-study" onclick="openVideos()"><i class="fa-solid fa-video"></i> Watch</button>
+                        </div>
+                    </div>
+                    <div id="detail-summary" style="line-height: 1.6; color: var(--text-secondary); font-size: 1.1rem; margin-bottom: 2rem;">
+                        <!-- Summary injected here -->
+                    </div>
+                    <button class="btn-primary" id="start-quiz-btn">Start Knowledge Check</button>
+                </div>
+            </section>
+
+            <!-- Quiz Screen -->
+            <section id="quiz-screen" class="screen">
+                <div class="quiz-container">
+                    <div class="quiz-header">
+                        <div>
+                            <h3 id="quiz-topic-title" style="color: var(--accent);">Quantum Mechanics</h3>
+                            <div style="font-size: 0.85rem; color: var(--text-muted);">Question <span id="current-q-num">1</span> of <span id="total-q-num">5</span></div>
+                        </div>
+                        <button class="btn-study" onclick="quitQuiz()" style="border-color: var(--wrong); color: var(--wrong);">Quit</button>
+                    </div>
+
+                    <div class="progress-container" style="margin-bottom: 3rem;">
+                        <div class="progress-bar" id="quiz-progress" style="width: 20%;"></div>
+                    </div>
+
+                    <div class="question-box">
+                        <h2 id="question-text">Loading question...</h2>
+                        
+                        <div class="options-grid" id="options-grid">
+                            <!-- Options injected here -->
+                        </div>
+
+                        <div class="explanation-box" id="explanation-box">
+                            <strong id="feedback-title" style="display: block; margin-bottom: 0.5rem;">Correct!</strong>
+                            <p id="explanation-text">The Heisenberg Uncertainty Principle states that...</p>
+                        </div>
+
+                        <div style="margin-top: 2.5rem; display: flex; justify-content: flex-end;">
+                            <button class="btn-primary" id="next-q-btn" style="display: none;">Next Question <i class="fa-solid fa-arrow-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Results Screen -->
+            <section id="results-screen" class="screen">
+                <div class="quiz-container" style="text-align: center;">
+                    <div class="results-header">
+                        <h1 style="font-family: 'Playfair Display', serif; font-size: 2.5rem;">Study Session Complete!</h1>
+                        <p style="color: var(--text-secondary);">You've gained +240 XP</p>
+                    </div>
+
+                    <div class="score-circle">
+                        <div class="score-num" id="result-score">4/5</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">Accuracy</div>
+                    </div>
+
+                    <div class="glass-card" style="text-align: left; margin-bottom: 2rem;">
+                        <h3 style="margin-bottom: 1rem;"><i class="fa-solid fa-chart-line" style="color: var(--accent);"></i> Analysis</h3>
+                        <div id="result-analysis">
+                            <p style="color: var(--text-secondary); margin-bottom: 1rem;">You struggled with <strong>Wave-Particle Duality</strong>. We recommend focusing on this in your next session.</p>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="misconception-tags">
+                                <!-- Tags injected here -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 1rem; justify-content: center;">
+                        <button class="btn-primary" onclick="showScreen('dashboard-screen')">Finish Session</button>
+                        <button class="btn-study" onclick="startAdaptiveQuiz()">Practice Weak Areas</button>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Overlays -->
+    
+    <!-- Upload Overlay -->
+    <div id="upload-overlay" class="overlay">
+        <div class="modal">
+            <span class="close-modal" onclick="closeUpload()">&times;</span>
+            <div style="text-align: center;">
+                <div class="upload-icon-circle" style="margin: 0 auto 1.5rem;">
+                    <i class="fa-solid fa-file-pdf"></i>
+                </div>
+                <h2 style="font-family: 'Playfair Display', serif; margin-bottom: 0.5rem;">Upload Study Material</h2>
+                <p style="color: var(--text-muted); margin-bottom: 2rem;">Select a PDF file to begin analysis</p>
+                
+                <input type="file" id="file-input" accept=".pdf" hidden>
+                <div id="drop-zone" style="border: 2px dashed var(--border); padding: 3rem; border-radius: var(--radius-md); cursor: pointer; transition: var(--transition);" onclick="document.getElementById('file-input').click()">
+                    <i class="fa-solid fa-plus" style="font-size: 2rem; color: var(--text-muted); margin-bottom: 1rem;"></i>
+                    <div style="color: var(--text-secondary);">Click or Drag & Drop PDF</div>
+                </div>
+
+                <div id="upload-progress-container" style="display: none; margin-top: 2rem;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-size: 0.85rem;">
+                        <span id="upload-status-text">Uploading...</span>
+                        <span id="upload-percent">0%</span>
+                    </div>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="upload-progress-bar" style="width: 0%;"></div>
+                    </div>
                 </div>
             </div>
-            <div id="quiz-container" class="grid"></div>
-        </section>
-
-        <!-- Analytics Section -->
-        <section id="section-analytics" class="hidden">
-            <div class="card glass">
-                <h2>Weakness Analysis</h2>
-                <div id="weakness-data">
-                    <p>Take a quiz first to see your weakness report.</p>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- Modal for Feedback -->
-    <div id="feedback-modal" class="modal hidden">
-        <div class="modal-content glass">
-            <h2 id="feedback-title">Correct!</h2>
-            <p id="feedback-text"></p>
-            <div id="recommendations">
-                <h3>Recommended Resources</h3>
-                <div id="video-links"></div>
-                <button class="btn-secondary" onclick="generateTTS()">Listen to Summary</button>
-            </div>
-            <button class="btn-primary" onclick="closeModal()">Next Question</button>
         </div>
+    </div>
+
+    <!-- Video Overlay -->
+    <div id="video-overlay" class="overlay">
+        <div class="modal" style="max-width: 800px;">
+            <span class="close-modal" onclick="closeVideos()">&times;</span>
+            <h2 style="font-family: 'Playfair Display', serif; margin-bottom: 1.5rem;"><i class="fa-solid fa-video" style="color: var(--accent);"></i> Video Recommendations</h2>
+            <div id="video-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                <!-- Videos injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Audio Overlay -->
+    <div id="audio-overlay" class="overlay">
+        <div class="modal">
+            <span class="close-modal" onclick="closeAudio()">&times;</span>
+            <div style="text-align: center;">
+                <h3 id="audio-topic-name" style="color: var(--accent); margin-bottom: 0.5rem;">Topic Name</h3>
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 2rem;">Audio Summary</div>
+                
+                <div class="logo-icon" style="margin: 0 auto 2rem; width: 100px; height: 100px; border-radius: 50%; font-size: 3rem;">
+                    <i class="fa-solid fa-waveform"></i>
+                </div>
+
+                <audio id="audio-player" controls style="width: 100%; filter: invert(1) hue-rotate(180deg);"></audio>
+                
+                <p style="margin-top: 2rem; font-size: 0.85rem; color: var(--text-muted);">Listen to the AI-generated summary of this topic for quick revision.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" style="position: fixed; bottom: 2rem; right: 2rem; background: var(--surface); border: 1px solid var(--accent); padding: 1rem 2rem; border-radius: var(--radius-md); transform: translateY(200%); transition: transform 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); z-index: 2000;">
+        <span id="toast-msg">Hello!</span>
     </div>
 
     <script src="app.js"></script>

@@ -57,7 +57,7 @@ app.add_middleware(
 )
 
 # --- Static Files ---
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "frontend")
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "audio")
 
 os.makedirs(AUDIO_DIR, exist_ok=True)

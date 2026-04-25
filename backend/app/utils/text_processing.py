@@ -29,15 +29,41 @@ def extract_text_from_pdf(file_path: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    """Remove noise: extra whitespace, special chars, page numbers, headers."""
-    # Remove page numbers like "Page 1", "- 1 -", etc.
-    text = re.sub(r"(?i)(page\s*\d+|[-–]\s*\d+\s*[-–])", "", text)
+    """Remove noise: extra whitespace, special chars, page numbers, headers, footers, and URLs."""
+    # Split into lines to filter out whole lines of garbage (headers/footers)
+    lines = text.split("\n")
+    cleaned_lines = []
+    
+    for line in lines:
+        line_lower = line.lower()
+        # Skip obvious headers/footers
+        if "www." in line_lower or "http" in line_lower:
+            continue
+        if "prepared by" in line_lower or "downloaded from" in line_lower or "department of" in line_lower:
+            continue
+        if "lecture notes" in line_lower or "module" in line_lower:
+            continue
+        # Skip lines that are just short course codes like "15CCSS4433"
+        if re.match(r'^\s*[A-Z0-9]{6,10}\s*[-–]', line):
+            continue
+            
+        cleaned_lines.append(line)
+        
+    text = "\n".join(cleaned_lines)
+
+    # Remove complex page numbers like "Page|1.22" or "- 1 -"
+    text = re.sub(r"(?i)(page\s*[\|:-]?\s*[\d\.]+|[-–]\s*\d+\s*[-–])", "", text)
+    
+    # Remove floating URLs
+    text = re.sub(r"https?://\S+|www\.\S+", "", text)
+    
     # Collapse multiple newlines into double newlines (paragraph breaks)
     text = re.sub(r"\n{3,}", "\n\n", text)
     # Collapse multiple spaces
     text = re.sub(r"[ \t]{2,}", " ", text)
     # Remove non-printable characters (keep newlines)
     text = re.sub(r"[^\S\n]+", " ", text)
+    
     return text.strip()
 
 
@@ -104,7 +130,7 @@ def _extract_topics_with_gemini(chunks: List[str], max_topics: int = 10) -> Opti
             return None
 
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-2.0-flash")
+        model = genai.GenerativeModel("gemini-1.5-flash")
 
         # Send a representative sample of the text
         sample_text = "\n\n".join(chunks[:5])[:3000]  # First 5 chunks, max 3000 chars

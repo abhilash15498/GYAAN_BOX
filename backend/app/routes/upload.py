@@ -36,6 +36,12 @@ async def upload_pdf(file: UploadFile = File(...)):
             detail=f"File too large. Maximum size is {MAX_FILE_SIZE // (1024*1024)}MB"
         )
 
+    # Auto-clear previous data before new upload
+    try:
+        reset_data()
+    except Exception as e:
+        logger.warning(f"Failed to clear previous data: {e}")
+
     # Save uploaded file
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     file_path = os.path.join(UPLOAD_DIR, file.filename)
@@ -72,6 +78,9 @@ def reset_data():
 
     try:
         # Clear database tables
+        from app.db.database import init_db
+        init_db()  # Ensure tables exist before trying to delete from them
+
         conn = get_connection()
         cursor = conn.cursor()
         for table in ["chunks", "questions", "answer_history", "summaries"]:

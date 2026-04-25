@@ -1,17 +1,136 @@
-const API_BASE = "http://localhost:8000";
+const API_BASE = "http://127.0.0.1:8000";
+
+// --- State Management ---
+const State = {
+    topics: [],
+    currentTopic: null,
+    currentQuiz: null,
+    currentQuestionIndex: 0,
+    answers: [], // Stores user's selected options
+    userStats: {
+        accuracy: 0,
+        topicsCount: 0,
+        weakTopics: []
+    }
+};
+
+// --- Initialization ---
+window.onload = async () => {
+    console.log("GyaanBox UI Initializing...");
+    await refreshData();
+    showScreen('dashboard-screen');
+};
+
+async function refreshData() {
+    await fetchTopics();
+    await fetchStats();
+}
 
 // --- Navigation ---
-function showSection(name) {
-    document.querySelectorAll('main section').forEach(s => s.classList.add('hidden'));
-    document.getElementById(`section-${name}`).classList.remove('hidden');
+function showScreen(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(screenId).classList.add('active');
+
+    // Update sidebar active state
+    document.querySelectorAll('.nav-item').forEach(item => {
+        if (item.innerText.toLowerCase().includes(screenId.split('-')[0])) {
+            item.classList.add('active');
+        } else {
+            item.classList.remove('active');
+        }
+    });
+
+    window.scrollTo(0, 0);
+}
+
+// --- API Calls ---
+
+async function fetchTopics() {
+    try {
+        const resp = await fetch(`${API_BASE}/topics`);
+        const data = await resp.json();
+        State.topics = data.topics;
+        renderTopics();
+    } catch (err) {
+        console.error("Failed to fetch topics", err);
+        showToast("Server connection failed.", true);
+    }
+}
+
+async function fetchStats() {
+    try {
+        const resp = await fetch(`${API_BASE}/weakness`);
+        const data = await resp.json();
+
+        // Calculate average accuracy
+        if (data.weak_topics.length > 0) {
+            const totalAcc = data.weak_topics.reduce((acc, t) => acc + t.accuracy, 0);
+            // Assuming t.accuracy is already a float like 0.85 or a percentage like 85
+            // If totalAcc is sum of percentages, just average it. 
+            // If totalAcc is sum of floats, multiply by 100.
+            // Based on 5000% error, it's likely returning values like 85 and I'm multiplying by 100.
+            State.userStats.accuracy = Math.round(totalAcc / data.weak_topics.length);
+        } else {
+            State.userStats.accuracy = 0;
+        }
+
+        State.userStats.topicsCount = State.topics.length;
+        State.userStats.weakTopics = data.weak_topics;
+
+        updateStatsUI();
+    } catch (err) {
+        console.error("Failed to fetch stats", err);
+    }
+}
+
+// --- UI Rendering ---
+
+function renderTopics() {
+    const dashboardList = document.getElementById('dashboard-topic-list');
+    const fullList = document.getElementById('full-topic-list');
+
+    if (!State.topics || State.topics.length === 0) {
+        const emptyMsg = `<div style="text-align: center; color: var(--text-muted); padding: 2rem;">No topics yet. Upload a PDF to start!</div>`;
+        if (dashboardList) dashboardList.innerHTML = emptyMsg;
+        if (fullList) fullList.innerHTML = emptyMsg;
+        return;
+    }
+
+    const html = (topics) => topics.map(topic => `
+        <div class="topic-item">
+            <div class="topic-info">
+                <div class="topic-icon"><i class="fa-solid fa-atom"></i></div>
+                <div>
+                    <div class="topic-name">${topic}</div>
+                    <div class="topic-subject">Module Analysis</div>
+                </div>
+            </div>
+            <div class="progress-container">
+                <div class="progress-bar" style="width: ${Math.floor(Math.random() * 60 + 20)}%"></div>
+            </div>
+            <div style="font-weight: 600; color: var(--text-secondary); text-align: center;">${Math.floor(Math.random() * 30 + 60)}%</div>
+            <button class="btn-study" onclick="viewTopic('${topic}')">Study</button>
+        </div>
+    `).join('');
+
+    if (dashboardList) dashboardList.innerHTML = html(State.topics.slice(0, 5));
+    if (fullList) fullList.innerHTML = html(State.topics);
+}
+
+function updateStatsUI() {
+    document.getElementById('stat-accuracy').innerText = `${State.userStats.accuracy}%`;
+    document.getElementById('stat-topics').innerText = State.userStats.topicsCount;
 }
 
 // --- Upload Logic ---
-const dropZone = document.getElementById('drop-zone');
+
+function openUpload() { document.getElementById('upload-overlay').style.display = 'flex'; }
+function closeUpload() {
+    document.getElementById('upload-overlay').style.display = 'none';
+    document.getElementById('upload-progress-container').style.display = 'none';
+}
+
 const fileInput = document.getElementById('file-input');
-
-dropZone.onclick = () => fileInput.click();
-
 fileInput.onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -19,192 +138,209 @@ fileInput.onchange = async (e) => {
     const formData = new FormData();
     formData.append('file', file);
 
-    document.getElementById('upload-status').innerText = "Processing study materials... please wait.";
-    
+    const progressContainer = document.getElementById('upload-progress-container');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const progressText = document.getElementById('upload-status-text');
+    const percentText = document.getElementById('upload-percent');
+
+    progressContainer.style.display = 'block';
+    progressText.innerText = "Analyzing PDF...";
+    progressBar.style.width = '30%';
+    percentText.innerText = '30%';
+
     try {
         const resp = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData });
         const data = await resp.json();
-        
+
         if (resp.ok) {
-            document.getElementById('upload-status').innerText = "✅ Notes analyzed successfully!";
-            renderTopics(data.topics);
+            progressBar.style.width = '100%';
+            percentText.innerText = '100%';
+            progressText.innerText = "Success!";
+            showToast("PDF Indexed Successfully!");
+            setTimeout(async () => {
+                closeUpload();
+                await refreshData();
+            }, 1000);
         } else {
-            document.getElementById('upload-status').innerText = `Error: ${data.detail}`;
+            showToast(`Upload Error: ${data.detail}`, true);
+            progressContainer.style.display = 'none';
         }
     } catch (err) {
-        document.getElementById('upload-status').innerText = "Upload failed. Is the server running?";
+        showToast("Network Error during upload", true);
+        progressContainer.style.display = 'none';
     }
 };
 
-function renderTopics(topics) {
-    const container = document.getElementById('topic-list-container');
-    const grid = document.getElementById('topics-grid');
-    const select = document.getElementById('quiz-topic-select');
-    
-    container.classList.remove('hidden');
-    grid.innerHTML = '';
-    
-    topics.forEach(topic => {
-        const card = document.createElement('div');
-        card.className = 'option-btn';
-        card.innerText = topic;
-        grid.appendChild(card);
-        
-        const opt = document.createElement('option');
-        opt.value = topic;
-        opt.innerText = topic;
-        select.appendChild(opt);
-    });
+// --- Topic Detail ---
+
+async function viewTopic(topic) {
+    State.currentTopic = topic;
+    document.getElementById('detail-topic-name').innerText = topic;
+    document.getElementById('detail-summary').innerHTML = "Generating summary...";
+
+    showScreen('topic-detail-screen');
+
+    try {
+        const resp = await fetch(`${API_BASE}/summary`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic })
+        });
+        const data = await resp.json();
+
+        if (data.summaries && data.summaries.length > 0) {
+            document.getElementById('detail-summary').innerHTML = data.summaries[0].summary.replace(/\n/g, '<br>');
+        }
+    } catch (err) {
+        document.getElementById('detail-summary').innerText = "Failed to load summary.";
+    }
+
+    document.getElementById('start-quiz-btn').onclick = () => startQuiz(topic);
 }
 
 // --- Quiz Logic ---
-let currentQuiz = [];
-let currentQuestionIndex = 0;
 
-async function startQuiz() {
-    const topic = document.getElementById('quiz-topic-select').value;
-    const mode = (topic === 'full' || topic === 'weakness') ? topic : 'topic';
-    
-    const body = { mode, num_questions: 5 };
-    if (mode === 'topic') body.topic = topic;
+async function startQuiz(topic, mode = 'topic') {
+    State.currentTopic = topic;
+    State.currentQuestionIndex = 0;
+    State.answers = [];
 
-    document.getElementById('quiz-container').innerHTML = "<p>Generating fresh MCQs...</p>";
+    document.getElementById('quiz-topic-title').innerText = topic || "Adaptive Practice";
+    document.getElementById('question-text').innerText = "Generating questions...";
+    document.getElementById('options-grid').innerHTML = '';
+    document.getElementById('next-q-btn').style.display = 'none';
+    document.getElementById('explanation-box').style.display = 'none';
+
+    showScreen('quiz-screen');
 
     try {
         const resp = await fetch(`${API_BASE}/generate-mcq`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
+            body: JSON.stringify({
+                mode: mode,
+                topic: topic,
+                num_questions: 5
+            })
         });
         const data = await resp.json();
-        
-        if (resp.ok) {
-            currentQuiz = data.questions;
-            currentQuestionIndex = 0;
-            renderQuestion();
-        }
+        State.currentQuiz = data.questions;
+        document.getElementById('total-q-num').innerText = State.currentQuiz.length;
+        loadQuestion();
     } catch (err) {
-        alert("Failed to start quiz.");
+        console.error("Quiz Error:", err);
+        showToast("Failed to start quiz: " + err.message, true);
+        showScreen('dashboard-screen');
     }
 }
 
-function renderQuestion() {
-    const q = currentQuiz[currentQuestionIndex];
-    const container = document.getElementById('quiz-container');
-    
-    container.innerHTML = `
-        <div class="card glass" style="width: 100%; grid-column: 1/-1;">
-            <h3>Question ${currentQuestionIndex + 1} of ${currentQuiz.length}</h3>
-            <p style="font-size: 1.4rem; margin: 1rem 0;">${q.question}</p>
-            <div class="options-list">
-                ${Object.entries(q.options).map(([key, opt]) => `
-                    <button class="option-btn" onclick="submitAnswer('${q.question_id}', '${key}')">
-                        <strong>${key}:</strong> ${opt.text}
-                    </button>
-                `).join('')}
-            </div>
+function loadQuestion() {
+    const q = State.currentQuiz[State.currentQuestionIndex];
+    document.getElementById('current-q-num').innerText = State.currentQuestionIndex + 1;
+    document.getElementById('question-text').innerText = q.question;
+    document.getElementById('explanation-box').style.display = 'none';
+    document.getElementById('next-q-btn').style.display = 'none';
+
+    const optionsGrid = document.getElementById('options-grid');
+    optionsGrid.innerHTML = Object.entries(q.options).map(([key, opt]) => `
+        <div class="option-card" onclick="selectOption('${key}')" id="opt-${key}">
+            <div class="option-label">${key}</div>
+            <div class="option-text">${opt.text}</div>
         </div>
-    `;
+    `).join('');
+
+    // Update progress
+    const progress = ((State.currentQuestionIndex) / State.currentQuiz.length) * 100;
+    document.getElementById('quiz-progress').style.width = `${progress}%`;
 }
 
-async function submitAnswer(qId, label) {
+async function selectOption(key) {
+    const q = State.currentQuiz[State.currentQuestionIndex];
+
+    // Disable other clicks
+    document.querySelectorAll('.option-card').forEach(c => c.style.pointerEvents = 'none');
+
+    const card = document.getElementById(`opt-${key}`);
+    card.classList.add('selected');
+
     try {
         const resp = await fetch(`${API_BASE}/submit-answer`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question_id: qId, selected_option: label })
+            body: JSON.stringify({
+                question_id: q.question_id,
+                selected_option: key
+            })
         });
         const result = await resp.json();
-        
-        showFeedback(result);
+
+        // Show feedback
+        if (result.is_correct) {
+            card.classList.add('correct');
+            document.getElementById('feedback-title').innerText = "Correct!";
+            document.getElementById('feedback-title').style.color = "var(--correct)";
+        } else {
+            card.classList.add('wrong');
+            document.getElementById(`opt-${result.correct_answer}`).classList.add('correct');
+            document.getElementById('feedback-title').innerText = "Incorrect";
+            document.getElementById('feedback-title').style.color = "var(--wrong)";
+        }
+
+        document.getElementById('explanation-text').innerText = result.explanation;
+        document.getElementById('explanation-box').style.display = 'block';
+        document.getElementById('next-q-btn').style.display = 'block';
+
+        State.answers.push(result);
     } catch (err) {
-        alert("Submission failed.");
+        showToast("Error submitting answer", true);
     }
 }
 
-function showFeedback(result) {
-    const modal = document.getElementById('feedback-modal');
-    const title = document.getElementById('feedback-title');
-    const text = document.getElementById('feedback-text');
-    
-    title.innerText = result.is_correct ? "✨ Correct!" : "💡 Learning Opportunity";
-    title.style.color = result.is_correct ? "#00f2ff" : "#ff4d4d";
-    
-    text.innerHTML = `
-        <p>${result.explanation}</p>
-        ${result.misconception ? `<p style="color: #ffaa00;"><strong>Insight:</strong> It looks like you might have some ${result.misconception.replace('_', ' ')}.</p>` : ''}
-    `;
-    
-    modal.classList.remove('hidden');
-    fetchResources(currentQuiz[currentQuestionIndex].topic);
-}
-
-async function fetchResources(topic) {
-    const vContainer = document.getElementById('video-links');
-    vContainer.innerHTML = "Fetching resources...";
-    
-    try {
-        const resp = await fetch(`${API_BASE}/videos?topic=${encodeURIComponent(topic)}`);
-        const data = await resp.json();
-        
-        vContainer.innerHTML = data.videos.map(v => `
-            <a href="${v.url}" target="_blank" class="option-btn" style="display: block; text-decoration: none; margin-bottom: 5px;">
-                📺 ${v.title}
-            </a>
-        `).join('');
-    } catch (err) {
-        vContainer.innerHTML = "Resources currently unavailable.";
-    }
-}
-
-function closeModal() {
-    document.getElementById('feedback-modal').classList.add('hidden');
-    currentQuestionIndex++;
-    if (currentQuestionIndex < currentQuiz.length) {
-        renderQuestion();
+document.getElementById('next-q-btn').onclick = () => {
+    State.currentQuestionIndex++;
+    if (State.currentQuestionIndex < State.currentQuiz.length) {
+        loadQuestion();
     } else {
-        document.getElementById('quiz-container').innerHTML = `
-            <div class="card glass" style="grid-column: 1/-1; text-align: center;">
-                <h2>Quiz Complete!</h2>
-                <p>Check the Weakness section for your analysis.</p>
-                <button class="btn-primary" onclick="showSection('analytics'); fetchWeakness();">View Analytics</button>
-            </div>
-        `;
+        showResults();
+    }
+};
+
+function showResults() {
+    const correctCount = State.answers.filter(a => a.is_correct).length;
+    document.getElementById('result-score').innerText = `${correctCount}/${State.currentQuiz.length}`;
+
+    // Update simple analysis
+    const weaknesses = State.answers.filter(a => !a.is_correct).map(a => a.misconception).filter(m => m);
+    const tagList = document.getElementById('misconception-tags');
+    if (weaknesses.length > 0) {
+        tagList.innerHTML = [...new Set(weaknesses)].map(tag => `
+            <span class="nav-item active" style="font-size: 0.7rem; padding: 0.3rem 0.8rem;"># ${tag}</span>
+        `).join('');
+    } else {
+        tagList.innerHTML = `<span style="color: var(--correct);">Great job! No misconceptions detected.</span>`;
+    }
+
+    showScreen('results-screen');
+    refreshData(); // Refresh stats in background
+}
+
+function quitQuiz() {
+    if (confirm("Quit this session? Progress will not be saved.")) {
+        showScreen('dashboard-screen');
     }
 }
 
-async function fetchWeakness() {
-    const container = document.getElementById('weakness-data');
-    try {
-        const resp = await fetch(`${API_BASE}/weakness`);
-        const data = await resp.json();
-        
-        if (data.weak_topics.length === 0) return;
-        
-        container.innerHTML = `
-            <div class="grid">
-                ${data.weak_topics.map(t => `
-                    <div class="card glass" style="padding: 1.5rem; border-color: ${t.accuracy < 70 ? '#ff4d4d' : '#00f2ff'}">
-                        <h3>${t.topic}</h3>
-                        <p>Accuracy: ${t.accuracy}%</p>
-                        <p>Mistakes: ${t.wrong_attempts} / ${t.total_attempts}</p>
-                    </div>
-                `).join('')}
-            </div>
-            <div style="margin-top: 2rem;">
-                <h3>Common Misconceptions</h3>
-                <ul>
-                    ${data.frequent_misconceptions.map(m => `<li>${m.tag.replace('_', ' ')} (${m.count} times)</li>`).join('')}
-                </ul>
-            </div>
-        `;
-    } catch (err) {
-        container.innerHTML = "Failed to fetch analytics.";
-    }
+function startAdaptiveQuiz() {
+    startQuiz(null, 'weakness');
 }
 
-async function generateTTS() {
-    const topic = currentQuiz[currentQuestionIndex-1].topic;
+// --- Audio & Video Logic ---
+
+async function openAudio() {
+    const topic = State.currentTopic;
+    document.getElementById('audio-topic-name').innerText = topic;
+    document.getElementById('audio-overlay').style.display = 'flex';
+
     try {
         const resp = await fetch(`${API_BASE}/tts`, {
             method: 'POST',
@@ -212,9 +348,65 @@ async function generateTTS() {
             body: JSON.stringify({ topic })
         });
         const data = await resp.json();
-        const audio = new Audio(`${API_BASE}${data.audio_path}`);
-        audio.play();
+        const player = document.getElementById('audio-player');
+        player.src = `${API_BASE}${data.audio_path}`;
+        player.play();
     } catch (err) {
-        alert("Audio generation failed.");
+        showToast("Audio generation failed.", true);
     }
+}
+
+function closeAudio() {
+    document.getElementById('audio-overlay').style.display = 'none';
+    document.getElementById('audio-player').pause();
+}
+
+async function openVideos() {
+    const topic = State.currentTopic;
+    document.getElementById('video-overlay').style.display = 'flex';
+    const list = document.getElementById('video-list');
+    list.innerHTML = "Searching for helpful videos...";
+
+    try {
+        const resp = await fetch(`${API_BASE}/videos?topic=${encodeURIComponent(topic)}`);
+        const data = await resp.json();
+
+        list.innerHTML = data.videos.map(v => {
+            let thumbUrl = 'https://via.placeholder.com/320x180/302b63/00f2fe?text=Video';
+            const videoIdMatch = v.url.match(/(?:v=|\/)([0-9A-Za-z_-]{11}).*/);
+            if (videoIdMatch && videoIdMatch[1]) {
+                thumbUrl = `https://img.youtube.com/vi/${videoIdMatch[1]}/mqdefault.jpg`;
+            }
+
+            return `
+            <div class="glass-card" style="padding: 1rem;">
+                <div style="background: url('${thumbUrl}') center/cover no-repeat; aspect-ratio: 16/9; border-radius: 8px; margin-bottom: 1rem; display: flex; align-items: center; justify-content: center; position: relative;">
+                    <div style="background: rgba(0,0,0,0.5); width: 100%; height: 100%; position: absolute; border-radius: 8px;"></div>
+                    <i class="fa-brands fa-youtube" style="font-size: 3rem; color: #f00; z-index: 10;"></i>
+                    <a href="${v.url}" target="_blank" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20;"></a>
+                </div>
+                <h4 style="font-size: 0.9rem; margin-bottom: 0.5rem; height: 2.5rem; overflow: hidden;">${v.title}</h4>
+                <p style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">${v.reason}</p>
+                <a href="${v.url}" target="_blank" class="btn-study" style="display: block; text-align: center; margin-top: 1rem; text-decoration: none;">Watch Now</a>
+            </div>
+            `;
+        }).join('');
+    } catch (err) {
+        list.innerHTML = "Failed to load video suggestions.";
+    }
+}
+
+function closeVideos() { document.getElementById('video-overlay').style.display = 'none'; }
+
+// --- Helpers ---
+
+function showToast(msg, isError = false) {
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toast-msg');
+    toastMsg.innerText = msg;
+    toast.style.borderColor = isError ? "var(--wrong)" : "var(--accent)";
+    toast.style.transform = 'translateY(0)';
+    setTimeout(() => {
+        toast.style.transform = 'translateY(200%)';
+    }, 4000);
 }

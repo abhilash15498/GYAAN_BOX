@@ -31,7 +31,7 @@ def _get_gemini_model():
         api_key = os.environ.get("GOOGLE_API_KEY")
         if api_key:
             genai.configure(api_key=api_key)
-            _model = genai.GenerativeModel("gemini-2.0-flash")
+            _model = genai.GenerativeModel("gemini-1.5-flash")
             logger.info("✅ Gemini configured for MCQ generation")
         else:
             logger.warning("⚠️ GOOGLE_API_KEY not set — using fallback MCQ generator")

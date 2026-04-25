@@ -31,7 +31,7 @@ def _get_gemini_model():
         api_key = os.environ.get("GOOGLE_API_KEY")
         if api_key:
             genai.configure(api_key=api_key)
-            _gemini_model = genai.GenerativeModel("gemini-2.0-flash")
+            _gemini_model = genai.GenerativeModel("gemini-1.5-flash")
             logger.info("✅ Gemini configured for summary generation")
         else:
             logger.warning("⚠️ GOOGLE_API_KEY not set — using heuristic summaries")
@@ -76,23 +76,32 @@ Return ONLY the summary text, nothing else."""
 def _generate_summary_heuristic(chunks: List[str]) -> str:
     """
     Fallback: create a summary from text chunks.
-    Takes the first 2 sentences from each chunk, deduplicates.
+    Takes the longest, most meaningful sentences from the chunks and cleans up PDF garbage.
     """
     seen = set()
-    summary_parts = []
+    all_sentences = []
 
     for chunk in chunks:
-        sentences = re.split(r'(?<=[.!?])\s+', chunk.strip())
-        for s in sentences[:2]:  # First 2 sentences per chunk
+        # Basic cleanup: remove extra spaces and newlines
+        clean_chunk = re.sub(r'\s+', ' ', chunk.strip())
+        sentences = re.split(r'(?<=[.!?])\s+', clean_chunk)
+        for s in sentences:
             s = s.strip()
-            if len(s) > 30 and s not in seen:
-                seen.add(s)
-                summary_parts.append(s)
+            # Filter out short garbage, typical headers, footers, and URLs
+            if len(s) > 50 and "www." not in s.lower() and "page|" not in s.lower() and "downloaded from" not in s.lower():
+                if s not in seen:
+                    seen.add(s)
+                    all_sentences.append(s)
 
-        if len(summary_parts) >= 6:  # Cap at ~6 sentences
-            break
+    # Sort by length descending, pick the top 4 most substantial sentences
+    # Then resort them back somewhat to original flow (or just keep them as key facts)
+    all_sentences.sort(key=len, reverse=True)
+    summary_parts = all_sentences[:4]
 
-    return " ".join(summary_parts) if summary_parts else "No summary available for this topic."
+    if not summary_parts:
+        return "No summary available for this topic."
+
+    return " ".join(summary_parts)
 
 
 def generate_summaries(topic: Optional[str] = None) -> List[Dict]:
