@@ -52,7 +52,7 @@ If no key is set, the `/videos` endpoint returns YouTube search URLs as a fallba
 ### 4. Run the Server
 
 ```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ### 5. Open API Docs

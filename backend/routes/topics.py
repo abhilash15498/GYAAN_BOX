@@ -5,8 +5,8 @@ Topics route: list all extracted topics.
 import logging
 from fastapi import APIRouter, HTTPException
 
-from models.schemas import TopicsResponse
-from db.database import get_connection
+from ..models.schemas import TopicsResponse
+from ..db.database import get_connection
 
 router = APIRouter(tags=["Topics"])
 logger = logging.getLogger("gyaanbox.topics")

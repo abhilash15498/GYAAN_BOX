@@ -5,11 +5,11 @@ Summary and TTS routes.
 import logging
 from fastapi import APIRouter, HTTPException
 
-from models.schemas import (
+from ..models.schemas import (
     SummaryRequest, SummaryResponse, SummaryItem,
     TTSRequest, TTSResponse
 )
-from services.summary_service import generate_summaries, generate_tts
+from ..services.summary_service import generate_summaries, generate_tts
 
 router = APIRouter(tags=["Summary & TTS"])
 logger = logging.getLogger("gyaanbox.summary")

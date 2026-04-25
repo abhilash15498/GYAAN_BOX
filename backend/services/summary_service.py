@@ -12,7 +12,7 @@ from typing import List, Dict, Optional
 import google.generativeai as genai
 from gtts import gTTS
 
-from db.database import get_connection
+from ..db.database import get_connection
 
 logger = logging.getLogger("gyaanbox.summary_service")
 

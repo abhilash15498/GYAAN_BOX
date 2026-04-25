@@ -5,8 +5,8 @@ MCQ generation route.
 import logging
 from fastapi import APIRouter, HTTPException
 
-from models.schemas import MCQRequest, MCQResponse, MCQItem, MCQOption
-from services.mcq_service import generate_mcqs
+from ..models.schemas import MCQRequest, MCQResponse, MCQItem, MCQOption
+from ..services.mcq_service import generate_mcqs
 
 router = APIRouter(tags=["MCQ"])
 logger = logging.getLogger("gyaanbox.mcq")

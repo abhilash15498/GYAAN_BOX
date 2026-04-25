@@ -5,7 +5,7 @@ Quiz service: answer submission, mistake tracking, and weakness analysis.
 from typing import List, Dict, Optional
 from collections import Counter
 
-from db.database import get_connection
+from ..db.database import get_connection
 
 
 def submit_answer(question_id: str, selected_option: str) -> Dict:

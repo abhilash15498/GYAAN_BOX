@@ -10,8 +10,8 @@ from dotenv import load_dotenv
 # Load environment variables from .env
 load_dotenv()
 
-from db.database import init_db
-from routes import upload, mcq, quiz, topics, summary, videos
+from .db.database import init_db
+from .routes import upload, mcq, quiz, topics, summary, videos
 
 # --- Logging ---
 logging.basicConfig(

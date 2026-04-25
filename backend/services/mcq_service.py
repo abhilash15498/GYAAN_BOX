@@ -13,8 +13,8 @@ import logging
 from typing import List, Dict, Optional
 
 import google.generativeai as genai
-from db.database import get_connection
-from services.retrieval_service import retrieve_chunks
+from ..db.database import get_connection
+from .retrieval_service import retrieve_chunks
 
 logger = logging.getLogger("gyaanbox.mcq_service")
 
@@ -294,7 +294,7 @@ def generate_mcqs(mode: str, topic: Optional[str] = None, num_questions: int = 5
     if mode == "topic" and topic:
         chunks = retrieve_chunks(topic=topic, top_k=6)
     elif mode == "weakness":
-        from services.quiz_service import get_weak_topics
+        from .quiz_service import get_weak_topics
         weak_topics = get_weak_topics()
         if weak_topics:
             logger.info(f"Generating weakness-based MCQs for: {weak_topics}")

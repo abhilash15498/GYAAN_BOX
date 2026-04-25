@@ -7,8 +7,8 @@ import shutil
 import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
-from models.schemas import UploadResponse
-from services.upload_service import process_upload
+from ..models.schemas import UploadResponse
+from ..services.upload_service import process_upload
 
 router = APIRouter(tags=["Upload"])
 logger = logging.getLogger("gyaanbox.upload")
@@ -73,12 +73,12 @@ def reset_data():
     Clear all uploaded data: FAISS index, chunks, questions, answers, summaries.
     Use this before uploading a new PDF to start fresh.
     """
-    from db.database import get_connection
-    from utils.embeddings import FAISS_INDEX_PATH, MAPPING_PATH
+    from ..db.database import get_connection
+    from ..utils.embeddings import FAISS_INDEX_PATH, MAPPING_PATH
 
     try:
         # Clear database tables
-        from db.database import init_db
+        from ..db.database import init_db
         init_db()  # Ensure tables exist before trying to delete from them
 
         conn = get_connection()

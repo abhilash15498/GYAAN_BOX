@@ -5,8 +5,8 @@ YouTube video suggestions route.
 import logging
 from fastapi import APIRouter, HTTPException, Query
 
-from models.schemas import VideoResponse, VideoItem
-from services.video_service import get_video_suggestions
+from ..models.schemas import VideoResponse, VideoItem
+from ..services.video_service import get_video_suggestions
 
 router = APIRouter(tags=["Videos"])
 logger = logging.getLogger("gyaanbox.videos")
