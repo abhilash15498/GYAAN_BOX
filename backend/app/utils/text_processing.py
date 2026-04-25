@@ -1,14 +1,19 @@
 """
 Text extraction, cleaning, chunking, and topic extraction utilities.
-All heuristic-based — no external LLM required.
+Uses Gemini for intelligent topic extraction with heuristic fallback.
 """
 
+import os
 import re
 import uuid
-from typing import List, Dict, Tuple
+import json
+import logging
+from typing import List, Dict, Tuple, Optional
 from collections import Counter
 
 import pdfplumber
+
+logger = logging.getLogger("gyaanbox.text_processing")
 
 
 def extract_text_from_pdf(file_path: str) -> str:
@@ -19,6 +24,7 @@ def extract_text_from_pdf(file_path: str) -> str:
             page_text = page.extract_text()
             if page_text:
                 text += page_text + "\n"
+    logger.info(f"Extracted {len(text)} characters from PDF ({len(text.split())} words)")
     return text
 
 
@@ -35,21 +41,37 @@ def clean_text(text: str) -> str:
     return text.strip()
 
 
-def chunk_text(text: str, min_words: int = 300, max_words: int = 500, overlap_words: int = 50) -> List[str]:
+def chunk_text(text: str, min_words: int = 150, max_words: int = 300, overlap_words: int = 30) -> List[str]:
     """
-    Split text into chunks of 300–500 words with overlap.
-    Tries to break at paragraph or sentence boundaries.
+    Split text into chunks of 150–300 words with overlap.
+    Handles PDFs that use single newlines (no paragraph breaks).
+    Tries to break at line or sentence boundaries.
     """
+    import re
+
+    # Split into segments: try double-newlines first, fall back to single newlines
     paragraphs = text.split("\n\n")
+
+    # If we got essentially one giant block, split on single newlines instead
+    if len(paragraphs) <= 2 and len(text.split()) > max_words:
+        # Split on single newlines to get line-level segments
+        paragraphs = text.split("\n")
+
+    # If still too few segments (e.g. no newlines at all), split on sentences
+    if len(paragraphs) <= 2 and len(text.split()) > max_words:
+        paragraphs = re.split(r'(?<=[.!?])\s+', text)
+
     chunks = []
     current_chunk_words = []
 
     for para in paragraphs:
         words = para.split()
+        if not words:
+            continue
         current_chunk_words.extend(words)
 
         # If we've accumulated enough words, create a chunk
-        if len(current_chunk_words) >= min_words:
+        while len(current_chunk_words) >= min_words:
             # Take up to max_words
             chunk_words = current_chunk_words[:max_words]
             chunks.append(" ".join(chunk_words))
@@ -57,14 +79,88 @@ def chunk_text(text: str, min_words: int = 300, max_words: int = 500, overlap_wo
             # Keep overlap for context continuity
             current_chunk_words = current_chunk_words[max(0, len(chunk_words) - overlap_words):]
 
+            # If remaining words are less than min_words, stop chunking and accumulate more
+            if len(current_chunk_words) < min_words:
+                break
+
     # Don't discard the last chunk — even if short, it contains information
-    if current_chunk_words:
+    if current_chunk_words and len(current_chunk_words) > 20:  # Skip very tiny leftovers
         chunks.append(" ".join(current_chunk_words))
 
+    logger.info(f"Created {len(chunks)} chunks from text ({len(text.split())} total words)")
     return chunks
 
 
+def _extract_topics_with_gemini(chunks: List[str], max_topics: int = 10) -> Optional[List[str]]:
+    """
+    Use Gemini to extract meaningful topics from the text chunks.
+    Returns None if Gemini is unavailable or fails.
+    """
+    try:
+        import google.generativeai as genai
+
+        api_key = os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            return None
+
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel("gemini-2.0-flash")
+
+        # Send a representative sample of the text
+        sample_text = "\n\n".join(chunks[:5])[:3000]  # First 5 chunks, max 3000 chars
+
+        prompt = f"""Analyze this educational/study text and extract the {max_topics} most important topics or subject areas covered.
+
+TEXT:
+{sample_text}
+
+INSTRUCTIONS:
+- Extract clear, specific topic names (e.g., "Machine Learning", "Photosynthesis", "Newton's Laws")
+- Each topic should be 1-4 words
+- Topics should be distinct and non-overlapping
+- Order from most prominent to least prominent
+- Return ONLY a JSON array of strings, nothing else
+
+Example output: ["Machine Learning", "Neural Networks", "Data Preprocessing"]"""
+
+        response = model.generate_content(prompt)
+        raw = response.text.strip()
+
+        # Parse JSON
+        clean_json = re.sub(r'```json\s*|\s*```', '', raw).strip()
+        topics = json.loads(clean_json)
+
+        if isinstance(topics, list) and len(topics) >= 2:
+            # Clean up: ensure they're strings and reasonable length
+            topics = [str(t).strip() for t in topics if isinstance(t, str) and 2 <= len(t.strip()) <= 50]
+            if topics:
+                logger.info(f"✅ Gemini extracted {len(topics)} topics: {topics}")
+                return topics[:max_topics]
+
+        logger.warning("Gemini topic extraction returned insufficient results")
+        return None
+
+    except Exception as e:
+        logger.warning(f"Gemini topic extraction failed: {e}")
+        return None
+
+
 def extract_topics(chunks: List[str], max_topics: int = 10) -> List[str]:
+    """
+    Extract topics from text chunks.
+    Tries Gemini first for intelligent extraction, falls back to heuristic.
+    """
+    # Try Gemini first
+    topics = _extract_topics_with_gemini(chunks, max_topics)
+    if topics:
+        return topics
+
+    # Fallback: heuristic extraction
+    logger.info("Using heuristic topic extraction (fallback)")
+    return _extract_topics_heuristic(chunks, max_topics)
+
+
+def _extract_topics_heuristic(chunks: List[str], max_topics: int = 10) -> List[str]:
     """
     Heuristic topic extraction: uses TF-IDF-like frequency analysis on
     noun phrases / capitalized terms / section headers.
@@ -90,17 +186,39 @@ def extract_topics(chunks: List[str], max_topics: int = 10) -> List[str]:
 
     # Count frequency and filter noise
     stopwords = {
+        # Common English
         "The", "This", "That", "These", "Those", "Which", "Where", "When",
         "What", "How", "Why", "Who", "And", "But", "For", "Not", "With",
         "From", "Into", "Also", "Such", "Each", "Every", "Some", "Any",
         "All", "Most", "Other", "Many", "More", "Less", "Than", "Then",
         "However", "Therefore", "Thus", "Hence", "Moreover", "Furthermore",
         "Although", "Because", "Since", "While", "After", "Before",
+        "They", "Their", "There", "Here", "Were", "Have", "Has", "Had",
+        "Will", "Would", "Could", "Should", "Shall", "May", "Might",
+        "Does", "Did", "Can", "Are", "Was", "Been", "Being", "About",
+        "Through", "During", "Between", "Above", "Below", "Under", "Over",
+        # Academic / PDF noise
         "Page", "Chapter", "Section", "Figure", "Table", "Example",
         "Note", "Notes", "References", "Index", "Contents",
+        "Write", "Explain", "Describe", "Define", "Discuss", "List",
+        "State", "Give", "Name", "Mention", "Answer", "Question",
+        "Downloaded", "Downloaded From", "Department", "University",
+        "Department Of Chemistry", "Department Of Chemistry Downloaded From",
+        "Scheme", "Semester", "Module", "Unit", "Lesson",
+        "Electronic", "Email", "Website", "Copyright", "Reserved",
+        "Briefly", "Following", "Important", "Various", "Different",
     }
 
     filtered = [c for c in candidates if c not in stopwords and len(c) > 3]
+
+    # Also filter out single words that are too generic
+    generic_singles = {"true", "false", "used", "also", "called", "known", "made",
+                       "found", "like", "help", "form", "type", "role", "part",
+                       "cell", "process", "system", "method", "briefly", "brain",
+                       "based", "given", "shown", "present", "certain", "common"}
+    filtered = [c for c in filtered
+                if not (len(c.split()) == 1 and c.lower() in generic_singles)]
+
     counter = Counter(filtered)
 
     # Take top N most frequent terms as topics
@@ -110,6 +228,7 @@ def extract_topics(chunks: List[str], max_topics: int = 10) -> List[str]:
     if len(topics) < 3:
         topics = [f"Topic {i+1}" for i in range(min(5, len(chunks)))]
 
+    logger.info(f"Heuristic extracted {len(topics)} topics: {topics}")
     return topics
 
 

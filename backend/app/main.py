@@ -1,4 +1,7 @@
 import os
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -10,11 +13,38 @@ load_dotenv()
 from app.db.database import init_db
 from app.routes import upload, mcq, quiz, topics, summary, videos
 
+# --- Logging ---
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+    datefmt="%H:%M:%S"
+)
+logger = logging.getLogger("gyaanbox")
+
+
+# --- Lifespan (replaces deprecated @app.on_event) ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    init_db()
+    logger.info("🚀 GYAANBox Backend Ready")
+    logger.info("🌐 Frontend at: http://localhost:8000/ui/index.html")
+    logger.info("📄 API Docs at: http://localhost:8000/docs")
+    if not os.environ.get("GOOGLE_API_KEY"):
+        logger.warning("⚠️  GOOGLE_API_KEY not set — MCQ/summary generation will use fallback mode")
+    if not os.environ.get("YOUTUBE_API_KEY"):
+        logger.info("ℹ️  YOUTUBE_API_KEY not set — video endpoint will return search URLs")
+    yield
+    # Shutdown
+    logger.info("👋 GYAANBox shutting down")
+
+
 # --- App Setup ---
 app = FastAPI(
     title="GYAANBox",
     description="RAG-based AI Study Assistant",
-    version="1.1.0"
+    version="1.1.0",
+    lifespan=lifespan
 )
 
 # --- CORS ---
@@ -27,7 +57,6 @@ app.add_middleware(
 )
 
 # --- Static Files ---
-# Serve frontend from /
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "audio")
 
@@ -45,12 +74,6 @@ app.include_router(topics.router)
 app.include_router(summary.router)
 app.include_router(videos.router)
 
-@app.on_event("startup")
-async def startup():
-    init_db()
-    print("🚀 GYAANBox Backend Ready")
-    print("🌐 Frontend at: http://localhost:8000/ui/index.html")
-
 
 # ─── Health check ────────────────────────────────────────────────────
 
@@ -59,7 +82,7 @@ async def root():
     return {
         "app": "GYAANBox",
         "status": "running",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "docs": "/docs"
     }
 

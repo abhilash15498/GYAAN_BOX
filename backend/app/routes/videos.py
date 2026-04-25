@@ -2,16 +2,18 @@
 YouTube video suggestions route.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, Query
 
 from app.models.schemas import VideoResponse, VideoItem
 from app.services.video_service import get_video_suggestions
 
 router = APIRouter(tags=["Videos"])
+logger = logging.getLogger("gyaanbox.videos")
 
 
 @router.get("/videos", response_model=VideoResponse)
-async def get_videos(topic: str = Query(..., description="Topic to search videos for")):
+def get_videos(topic: str = Query(..., description="Topic to search videos for")):
     """
     Get YouTube video suggestions for a study topic.
     Uses YouTube API if key is set, otherwise returns curated search links.
@@ -24,4 +26,5 @@ async def get_videos(topic: str = Query(..., description="Topic to search videos
         videos = [VideoItem(**v) for v in result["videos"]]
         return VideoResponse(topic=result["topic"], videos=videos)
     except Exception as e:
+        logger.error(f"Video search failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Video search failed: {str(e)}")

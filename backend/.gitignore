@@ -1,0 +1,18 @@
+# Environment & secrets
+.env
+
+# Runtime data
+data/
+audio/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+*.egg-info/
+
+# Test script
+test_mvp.py
+frontend/

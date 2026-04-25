@@ -2,31 +2,35 @@
 Quiz routes: answer submission and weakness analysis.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException
 
 from app.models.schemas import AnswerSubmission, AnswerResult, WeaknessResponse, TopicWeakness
 from app.services.quiz_service import submit_answer, get_weakness_analysis
 
 router = APIRouter(tags=["Quiz"])
+logger = logging.getLogger("gyaanbox.quiz")
 
 
 @router.post("/submit-answer", response_model=AnswerResult)
-async def submit_quiz_answer(submission: AnswerSubmission):
+def submit_quiz_answer(submission: AnswerSubmission):
     """
     Submit an answer for a question.
     Returns correctness, explanation, and misconception tag.
     """
     try:
         result = submit_answer(submission.question_id, submission.selected_option)
+        logger.info(f"Answer submitted: q={submission.question_id} | correct={result['is_correct']}")
         return AnswerResult(**result)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
+        logger.error(f"Submission failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Submission failed: {str(e)}")
 
 
 @router.get("/weakness", response_model=WeaknessResponse)
-async def get_weakness():
+def get_weakness():
     """
     Get weakness analysis: weakest topics and most frequent misconceptions.
     """
@@ -38,4 +42,5 @@ async def get_weakness():
             frequent_misconceptions=analysis["frequent_misconceptions"]
         )
     except Exception as e:
+        logger.error(f"Analysis failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")

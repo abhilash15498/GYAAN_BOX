@@ -5,10 +5,13 @@ Uses sentence-transformers/all-MiniLM-L6-v2 (runs on CPU, ~80MB model).
 
 import os
 import json
+import logging
 import numpy as np
 import faiss
 from sentence_transformers import SentenceTransformer
 from typing import List, Dict, Optional
+
+logger = logging.getLogger("gyaanbox.embeddings")
 
 # ─── Paths ───────────────────────────────────────────────────────────
 
@@ -25,7 +28,9 @@ def get_model() -> SentenceTransformer:
     """Lazy-load the embedding model (downloads on first run, ~80MB)."""
     global _model
     if _model is None:
+        logger.info("Loading embedding model (all-MiniLM-L6-v2)...")
         _model = SentenceTransformer("all-MiniLM-L6-v2")
+        logger.info("✅ Embedding model loaded")
     return _model
 
 
@@ -70,6 +75,7 @@ def build_index(chunks: List[Dict]):
     texts = [c["text"] for c in chunks]
 
     # Generate embeddings (batch)
+    logger.info(f"Generating embeddings for {len(texts)} chunks...")
     embeddings = model.encode(texts, show_progress_bar=False, normalize_embeddings=True)
     embeddings = np.array(embeddings, dtype="float32")
 
@@ -104,6 +110,8 @@ def build_index(chunks: List[Dict]):
     save_index(index)
     save_mapping(mapping)
 
+    logger.info(f"✅ FAISS index built: {index.ntotal} total vectors (dim={dim})")
+
 
 def search(query: str, top_k: int = 5, topic_filter: Optional[str] = None) -> List[Dict]:
     """
@@ -116,6 +124,7 @@ def search(query: str, top_k: int = 5, topic_filter: Optional[str] = None) -> Li
     mapping = load_mapping()
 
     if index is None or index.ntotal == 0:
+        logger.warning("FAISS index is empty or not found")
         return []
 
     ordered_ids = mapping.get("_ordered_ids", [])
@@ -149,6 +158,7 @@ def search(query: str, top_k: int = 5, topic_filter: Optional[str] = None) -> Li
         if len(results) >= top_k:
             break
 
+    logger.debug(f"FAISS search: query='{query[:50]}...' | results={len(results)} | filter={topic_filter}")
     return results
 
 

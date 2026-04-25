@@ -1,17 +1,20 @@
 """
-Upload route: PDF file upload and processing.
+Upload route: PDF file upload, processing, and data reset.
 """
 
 import os
 import shutil
+import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
 from app.models.schemas import UploadResponse
 from app.services.upload_service import process_upload
 
 router = APIRouter(tags=["Upload"])
+logger = logging.getLogger("gyaanbox.upload")
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "uploads")
+MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
 @router.post("/upload", response_model=UploadResponse)
@@ -19,10 +22,19 @@ async def upload_pdf(file: UploadFile = File(...)):
     """
     Upload a PDF file for processing.
     Extracts text, creates chunks, identifies topics, and builds embeddings.
+    Max file size: 20MB.
     """
     # Validate file type
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are accepted")
+
+    # Read and check file size
+    content = await file.read()
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large. Maximum size is {MAX_FILE_SIZE // (1024*1024)}MB"
+        )
 
     # Save uploaded file
     os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -30,16 +42,65 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     try:
         with open(file_path, "wb") as f:
-            content = await file.read()
             f.write(content)
     except Exception as e:
+        logger.error(f"Failed to save file: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
 
     # Process the PDF
     try:
+        logger.info(f"Processing uploaded PDF: {file.filename} ({len(content)} bytes)")
         result = process_upload(file_path, file.filename)
+        logger.info(f"✅ Processed {file.filename}: {result['num_chunks']} chunks, {len(result['topics'])} topics")
         return UploadResponse(**result)
     except ValueError as e:
+        logger.warning(f"PDF validation error: {e}")
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
+        logger.error(f"Processing failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Processing failed: {str(e)}")
+
+
+@router.delete("/reset", tags=["Upload"])
+def reset_data():
+    """
+    Clear all uploaded data: FAISS index, chunks, questions, answers, summaries.
+    Use this before uploading a new PDF to start fresh.
+    """
+    from app.db.database import get_connection
+    from app.utils.embeddings import FAISS_INDEX_PATH, MAPPING_PATH
+
+    try:
+        # Clear database tables
+        conn = get_connection()
+        cursor = conn.cursor()
+        for table in ["chunks", "questions", "answer_history", "summaries"]:
+            cursor.execute(f"DELETE FROM {table}")
+        conn.commit()
+        conn.close()
+
+        # Delete FAISS index
+        if os.path.exists(FAISS_INDEX_PATH):
+            os.remove(FAISS_INDEX_PATH)
+
+        # Delete chunk mapping
+        if os.path.exists(MAPPING_PATH):
+            os.remove(MAPPING_PATH)
+
+        # Clear uploaded files
+        if os.path.exists(UPLOAD_DIR):
+            shutil.rmtree(UPLOAD_DIR)
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+        # Clear audio files
+        audio_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "audio")
+        if os.path.exists(audio_dir):
+            shutil.rmtree(audio_dir)
+            os.makedirs(audio_dir, exist_ok=True)
+
+        logger.info("🗑️ All data reset successfully")
+        return {"message": "All data cleared successfully"}
+
+    except Exception as e:
+        logger.error(f"Reset failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Reset failed: {str(e)}")

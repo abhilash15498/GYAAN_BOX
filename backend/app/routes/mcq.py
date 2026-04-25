@@ -2,27 +2,38 @@
 MCQ generation route.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException
 
 from app.models.schemas import MCQRequest, MCQResponse, MCQItem, MCQOption
 from app.services.mcq_service import generate_mcqs
 
 router = APIRouter(tags=["MCQ"])
+logger = logging.getLogger("gyaanbox.mcq")
 
 
 @router.post("/generate-mcq", response_model=MCQResponse)
-async def generate_mcq(request: MCQRequest):
+def generate_mcq(request: MCQRequest):
     """
     Generate MCQs based on mode: topic, full, or weakness.
     Returns structured MCQs with explanations and misconception tags.
     """
+    # Validate: topic mode requires topic field
+    if request.mode.value == "topic" and not request.topic:
+        raise HTTPException(
+            status_code=400,
+            detail="Topic is required when mode is 'topic'. Provide a topic name."
+        )
+
     try:
+        logger.info(f"Generating {request.num_questions} MCQs | mode={request.mode.value} | topic={request.topic}")
         raw_mcqs = generate_mcqs(
             mode=request.mode.value,
             topic=request.topic,
             num_questions=request.num_questions
         )
     except Exception as e:
+        logger.error(f"MCQ generation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"MCQ generation failed: {str(e)}")
 
     if not raw_mcqs:
@@ -48,6 +59,8 @@ async def generate_mcq(request: MCQRequest):
             correct_answer=q["correct_answer"],
             topic=q["topic"]
         ))
+
+    logger.info(f"✅ Generated {len(questions)} MCQs")
 
     return MCQResponse(
         mode=request.mode.value,
