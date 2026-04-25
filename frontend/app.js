@@ -1,4 +1,4 @@
-const API_BASE = "https://gyanbox-ksa0.onrender.com/ui";
+const API_BASE = "https://gyanbox-ksa0.onrender.com";
 
 // --- State Management ---
 const State = {
