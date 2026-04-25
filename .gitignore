@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Data & Audio (Local persistence)
+backend/data/
+backend/audio/
+*.db
+*.index
+chunk_mapping.json
+
+# IDEs
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,68 @@
+"""
+Upload service: handles PDF processing pipeline.
+PDF → extract → clean → chunk → topics → store in DB + FAISS.
+"""
+
+import os
+import shutil
+from typing import Dict
+
+from app.db.database import get_connection
+from app.utils.text_processing import (
+    extract_text_from_pdf, clean_text, chunk_text,
+    extract_topics, assign_topics_to_chunks
+)
+from app.utils.embeddings import build_index
+
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "uploads")
+
+
+def process_upload(file_path: str, filename: str) -> Dict:
+    """
+    Full upload pipeline:
+    1. Extract text from PDF
+    2. Clean and chunk the text
+    3. Extract topics heuristically
+    4. Assign topics to chunks
+    5. Store chunks in SQLite
+    6. Build FAISS embeddings
+    """
+    # Step 1: Extract
+    raw_text = extract_text_from_pdf(file_path)
+    if not raw_text.strip():
+        raise ValueError("Could not extract any text from the PDF. Is it scanned/image-based?")
+
+    # Step 2: Clean
+    cleaned = clean_text(raw_text)
+
+    # Step 3: Chunk
+    chunks = chunk_text(cleaned)
+    if not chunks:
+        raise ValueError("Text was extracted but could not be split into meaningful chunks.")
+
+    # Step 4: Extract topics
+    topics = extract_topics(chunks)
+
+    # Step 5: Assign topics to chunks
+    chunk_data = assign_topics_to_chunks(chunks, topics)
+
+    # Step 6: Store in SQLite
+    conn = get_connection()
+    cursor = conn.cursor()
+    for chunk in chunk_data:
+        cursor.execute(
+            "INSERT OR REPLACE INTO chunks (chunk_id, text, topic, source_file) VALUES (?, ?, ?, ?)",
+            (chunk["chunk_id"], chunk["text"], chunk["topic"], filename)
+        )
+    conn.commit()
+    conn.close()
+
+    # Step 7: Build FAISS index
+    build_index(chunk_data)
+
+    return {
+        "message": "PDF processed successfully",
+        "filename": filename,
+        "num_chunks": len(chunk_data),
+        "topics": topics
+    }
