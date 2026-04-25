@@ -5,8 +5,8 @@ Quiz routes: answer submission and weakness analysis.
 import logging
 from fastapi import APIRouter, HTTPException
 
-from app.models.schemas import AnswerSubmission, AnswerResult, WeaknessResponse, TopicWeakness
-from app.services.quiz_service import submit_answer, get_weakness_analysis
+from models.schemas import AnswerSubmission, AnswerResult, WeaknessResponse, TopicWeakness
+from services.quiz_service import submit_answer, get_weakness_analysis
 
 router = APIRouter(tags=["Quiz"])
 logger = logging.getLogger("gyaanbox.quiz")

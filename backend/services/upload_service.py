@@ -8,12 +8,12 @@ import shutil
 import logging
 from typing import Dict
 
-from app.db.database import get_connection
-from app.utils.text_processing import (
+from db.database import get_connection
+from utils.text_processing import (
     extract_text_from_pdf, clean_text, chunk_text,
     extract_topics, assign_topics_to_chunks
 )
-from app.utils.embeddings import build_index
+from utils.embeddings import build_index
 
 logger = logging.getLogger("gyaanbox.upload_service")
 

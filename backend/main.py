@@ -10,8 +10,8 @@ from dotenv import load_dotenv
 # Load environment variables from .env
 load_dotenv()
 
-from app.db.database import init_db
-from app.routes import upload, mcq, quiz, topics, summary, videos
+from db.database import init_db
+from routes import upload, mcq, quiz, topics, summary, videos
 
 # --- Logging ---
 logging.basicConfig(
@@ -57,7 +57,7 @@ app.add_middleware(
 )
 
 # --- Static Files ---
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "frontend")
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "audio")
 
 os.makedirs(AUDIO_DIR, exist_ok=True)

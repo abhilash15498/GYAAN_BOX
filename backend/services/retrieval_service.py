@@ -3,7 +3,7 @@ RAG retrieval service: wraps FAISS search with topic/weakness filtering.
 """
 
 from typing import List, Optional
-from app.utils.embeddings import search, search_by_topics
+from utils.embeddings import search, search_by_topics
 
 
 def retrieve_chunks(
