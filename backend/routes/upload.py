@@ -5,7 +5,8 @@ Upload route: PDF file upload, processing, and data reset.
 import os
 import shutil
 import logging
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Header
+from typing import Optional
 
 from ..models.schemas import UploadResponse
 from ..services.upload_service import process_upload
@@ -18,7 +19,10 @@ MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 
 @router.post("/upload", response_model=UploadResponse)
-async def upload_pdf(file: UploadFile = File(...)):
+async def upload_pdf(
+    file: UploadFile = File(...),
+    x_groq_key: Optional[str] = Header(None)
+):
     """
     Upload a PDF file for processing.
     Extracts text, creates chunks, identifies topics, and builds embeddings.
@@ -56,7 +60,7 @@ async def upload_pdf(file: UploadFile = File(...)):
     # Process the PDF
     try:
         logger.info(f"Processing uploaded PDF: {file.filename} ({len(content)} bytes)")
-        result = process_upload(file_path, file.filename)
+        result = process_upload(file_path, file.filename, api_key=x_groq_key)
         logger.info(f"✅ Processed {file.filename}: {result['num_chunks']} chunks, {len(result['topics'])} topics")
         return UploadResponse(**result)
     except ValueError as e:

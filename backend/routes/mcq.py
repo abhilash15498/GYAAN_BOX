@@ -3,7 +3,8 @@ MCQ generation route.
 """
 
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Header
+from typing import Optional
 
 from ..models.schemas import MCQRequest, MCQResponse, MCQItem, MCQOption
 from ..services.mcq_service import generate_mcqs
@@ -13,7 +14,10 @@ logger = logging.getLogger("gyaanbox.mcq")
 
 
 @router.post("/generate-mcq", response_model=MCQResponse)
-def generate_mcq(request: MCQRequest):
+def generate_mcq(
+    request: MCQRequest,
+    x_groq_key: Optional[str] = Header(None)
+):
     """
     Generate MCQs based on mode: topic, full, or weakness.
     Returns structured MCQs with explanations and misconception tags.
@@ -30,7 +34,8 @@ def generate_mcq(request: MCQRequest):
         raw_mcqs = generate_mcqs(
             mode=request.mode.value,
             topic=request.topic,
-            num_questions=request.num_questions
+            num_questions=request.num_questions,
+            api_key=x_groq_key
         )
     except Exception as e:
         logger.error(f"MCQ generation failed: {e}", exc_info=True)

@@ -1,4 +1,6 @@
-const API_BASE = "https://gyanbox-ksa0.onrender.com";
+const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
+    ? ""  // Same origin if served by FastAPI
+    : "https://gyanbox-ksa0.onrender.com";
 
 // --- State Management ---
 const State = {
@@ -15,11 +17,26 @@ const State = {
 };
 
 // --- Initialization ---
-window.onload = async () => {
-    console.log("GyaanBox UI Initializing...");
-    await refreshData();
-    showScreen('dashboard-screen');
-};
+
+
+function setupSearch() {
+    const searchInput = document.querySelector('.search-wrapper input');
+    if (!searchInput) return;
+
+    searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        const filtered = State.topics.filter(t => t.name.toLowerCase().includes(query));
+        renderTopics(filtered);
+    });
+
+    // CMD + K / CTRL + K to focus search
+    window.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+            e.preventDefault();
+            searchInput.focus();
+        }
+    });
+}
 
 async function refreshData() {
     await fetchTopics();
@@ -43,11 +60,21 @@ function showScreen(screenId) {
     window.scrollTo(0, 0);
 }
 
+// --- Helpers ---
+function getHeaders(extraHeaders = {}) {
+    const headers = { ...extraHeaders };
+    const savedKey = localStorage.getItem('gyaanbox_groq_key');
+    if (savedKey) {
+        headers['X-Groq-Key'] = savedKey;
+    }
+    return headers;
+}
+
 // --- API Calls ---
 
 async function fetchTopics() {
     try {
-        const resp = await fetch(`${API_BASE}/topics`);
+        const resp = await fetch(`${API_BASE}/topics`, { headers: getHeaders() });
         const data = await resp.json();
         State.topics = data.topics;
         renderTopics();
@@ -59,7 +86,7 @@ async function fetchTopics() {
 
 async function fetchStats() {
     try {
-        const resp = await fetch(`${API_BASE}/weakness`);
+        const resp = await fetch(`${API_BASE}/weakness`, { headers: getHeaders() });
         const data = await resp.json();
 
         // Calculate average accuracy
@@ -85,12 +112,14 @@ async function fetchStats() {
 
 // --- UI Rendering ---
 
-function renderTopics() {
+function renderTopics(filteredTopics = null) {
     const dashboardList = document.getElementById('dashboard-topic-list');
     const fullList = document.getElementById('full-topic-list');
+    
+    const topicsToRender = filteredTopics || State.topics;
 
-    if (!State.topics || State.topics.length === 0) {
-        const emptyMsg = `<div style="text-align: center; color: var(--text-muted); padding: 2rem;">No topics yet. Upload a PDF to start!</div>`;
+    if (!topicsToRender || topicsToRender.length === 0) {
+        const emptyMsg = `<div style="text-align: center; color: var(--text-muted); padding: 2rem;">No topics found.</div>`;
         if (dashboardList) dashboardList.innerHTML = emptyMsg;
         if (fullList) fullList.innerHTML = emptyMsg;
         return;
@@ -101,15 +130,15 @@ function renderTopics() {
             <div class="topic-info">
                 <div class="topic-icon"><i class="fa-solid fa-atom"></i></div>
                 <div>
-                    <div class="topic-name">${topic}</div>
-                    <div class="topic-subject">Module Analysis</div>
+                    <div class="topic-name">${topic.name}</div>
+                    <div class="topic-subject">${topic.total_attempts > 0 ? topic.total_attempts + ' Attempts' : 'New Module'}</div>
                 </div>
             </div>
             <div class="progress-container">
-                <div class="progress-bar" style="width: ${Math.floor(Math.random() * 60 + 20)}%"></div>
+                <div class="progress-bar" style="width: ${topic.accuracy}%"></div>
             </div>
-            <div style="font-weight: 600; color: var(--text-secondary); text-align: center;">${Math.floor(Math.random() * 30 + 60)}%</div>
-            <button class="btn-study" onclick="viewTopic('${topic}')">Study</button>
+            <div style="font-weight: 600; color: var(--text-secondary); text-align: center;">${topic.accuracy}%</div>
+            <button class="btn-study" onclick="viewTopic('${topic.name}')">Study</button>
         </div>
     `).join('');
 
@@ -149,7 +178,11 @@ fileInput.onchange = async (e) => {
     percentText.innerText = '30%';
 
     try {
-        const resp = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData });
+        const resp = await fetch(`${API_BASE}/upload`, { 
+            method: 'POST', 
+            headers: getHeaders(), // Note: FormData handles boundary, don't set Content-Type
+            body: formData 
+        });
         const data = await resp.json();
 
         if (resp.ok) {
@@ -183,7 +216,7 @@ async function viewTopic(topic) {
     try {
         const resp = await fetch(`${API_BASE}/summary`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ topic })
         });
         const data = await resp.json();
@@ -216,7 +249,7 @@ async function startQuiz(topic, mode = 'topic') {
     try {
         const resp = await fetch(`${API_BASE}/generate-mcq`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
                 mode: mode,
                 topic: topic,
@@ -266,7 +299,7 @@ async function selectOption(key) {
     try {
         const resp = await fetch(`${API_BASE}/submit-answer`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
                 question_id: q.question_id,
                 selected_option: key
@@ -344,7 +377,7 @@ async function openAudio() {
     try {
         const resp = await fetch(`${API_BASE}/tts`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ topic })
         });
         const data = await resp.json();
@@ -368,7 +401,9 @@ async function openVideos() {
     list.innerHTML = "Searching for helpful videos...";
 
     try {
-        const resp = await fetch(`${API_BASE}/videos?topic=${encodeURIComponent(topic)}`);
+        const resp = await fetch(`${API_BASE}/videos?topic=${encodeURIComponent(topic)}`, {
+            headers: getHeaders()
+        });
         const data = await resp.json();
 
         list.innerHTML = data.videos.map(v => {
@@ -398,6 +433,42 @@ async function openVideos() {
 
 function closeVideos() { document.getElementById('video-overlay').style.display = 'none'; }
 
+// --- Settings Logic ---
+
+async function clearAllData() {
+    if (!confirm("Are you sure? This will delete ALL your uploaded files, indexed topics, and quiz history. This action cannot be undone.")) {
+        return;
+    }
+
+    try {
+        const resp = await fetch(`${API_BASE}/reset`, { 
+            method: 'DELETE',
+            headers: getHeaders()
+        });
+        if (resp.ok) {
+            showToast("Library cleared successfully.");
+            await refreshData();
+            showScreen('dashboard-screen');
+        } else {
+            const data = await resp.json();
+            showToast("Error: " + data.detail, true);
+        }
+    } catch (err) {
+        showToast("Server connection failed.", true);
+    }
+}
+
+function saveSettings() {
+    const groqKey = document.getElementById('groq-key-input').value.trim();
+    if (groqKey) {
+        localStorage.setItem('gyaanbox_groq_key', groqKey);
+        showToast("Configuration saved! (Note: Key is stored locally in browser)");
+    } else {
+        localStorage.removeItem('gyaanbox_groq_key');
+        showToast("Configuration cleared.");
+    }
+}
+
 // --- Helpers ---
 
 function showToast(msg, isError = false) {
@@ -410,3 +481,17 @@ function showToast(msg, isError = false) {
         toast.style.transform = 'translateY(200%)';
     }, 4000);
 }
+
+window.onload = async () => {
+    console.log("GyaanBox UI Initializing...");
+    
+    // Load saved settings
+    const savedKey = localStorage.getItem('gyaanbox_groq_key');
+    if (savedKey && document.getElementById('groq-key-input')) {
+        document.getElementById('groq-key-input').value = savedKey;
+    }
+
+    await refreshData();
+    showScreen('dashboard-screen');
+    setupSearch();
+};

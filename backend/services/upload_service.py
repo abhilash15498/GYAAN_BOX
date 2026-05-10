@@ -20,7 +20,7 @@ logger = logging.getLogger("gyaanbox.upload_service")
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "uploads")
 
 
-def process_upload(file_path: str, filename: str) -> Dict:
+def process_upload(file_path: str, filename: str, api_key: Optional[str] = None) -> Dict:
     """
     Full upload pipeline:
     1. Extract text from PDF
@@ -48,7 +48,7 @@ def process_upload(file_path: str, filename: str) -> Dict:
 
     # Step 4: Extract topics
     logger.info("Step 4/6: Extracting topics")
-    topics = extract_topics(chunks)
+    topics = extract_topics(chunks, api_key=api_key)
 
     # Step 5: Assign topics to chunks
     logger.info("Step 5/6: Assigning topics to chunks")

@@ -29,7 +29,7 @@
                 <div class="nav-item">
                     <i class="fa-solid fa-clock-rotate-left"></i> History
                 </div>
-                <div class="nav-item">
+                <div class="nav-item" onclick="showScreen('settings-screen')">
                     <i class="fa-solid fa-gear"></i> Settings
                 </div>
             </nav>
@@ -208,6 +208,48 @@
                 </div>
             </section>
 
+            <!-- Settings Screen -->
+            <section id="settings-screen" class="screen">
+                <header class="top-header">
+                    <div class="welcome-section">
+                        <h1>Settings</h1>
+                        <p style="color: var(--text-secondary);">Manage your preferences and data.</p>
+                    </div>
+                </header>
+
+                <div class="glass-card" style="margin-bottom: 1.5rem;">
+                    <h3 style="margin-bottom: 1.5rem;"><i class="fa-solid fa-database" style="color: var(--accent);"></i> Data Management</h3>
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
+                        <div>
+                            <div style="font-weight: 600;">Auto-clear data on upload</div>
+                            <div style="font-size: 0.85rem; color: var(--text-muted);">Deletes previous notes and quizzes when you upload a new PDF.</div>
+                        </div>
+                        <div style="color: var(--accent); font-weight: 700;">ENABLED</div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <div style="font-weight: 600;">Clear all library data</div>
+                            <div style="font-size: 0.85rem; color: var(--text-muted);">Permanently deletes all indexed topics, quiz history, and files.</div>
+                        </div>
+                        <button class="btn-study" onclick="clearAllData()" style="border-color: var(--wrong); color: var(--wrong);">Clear All</button>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <h3 style="margin-bottom: 1.5rem;"><i class="fa-solid fa-brain" style="color: var(--accent);"></i> AI Configuration</h3>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Configure your LLM providers for quiz generation.</p>
+                    
+                    <div style="margin-bottom: 1.5rem;">
+                        <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem;">Groq API Key</label>
+                        <input type="password" id="groq-key-input" placeholder="Enter your key..." class="search-wrapper" style="width: 100%; height: 45px; padding-left: 1rem; border: 1px solid var(--border); background: var(--surface-light); color: var(--text-primary); border-radius: 8px;">
+                    </div>
+                    
+                    <button class="btn-primary" onclick="saveSettings()">Save Configuration</button>
+                </div>
+            </section>
+
         </main>
     </div>
 
@@ -248,8 +290,11 @@
         <div class="modal" style="max-width: 800px;">
             <span class="close-modal" onclick="closeVideos()">&times;</span>
             <h2 style="font-family: 'Playfair Display', serif; margin-bottom: 1.5rem;"><i class="fa-solid fa-video" style="color: var(--accent);"></i> Video Recommendations</h2>
-            <div id="video-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+            <div id="video-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
                 <!-- Videos injected here -->
+            </div>
+            <div style="text-align: center;">
+                <button class="btn-study" onclick="closeVideos()">Back to Study</button>
             </div>
         </div>
     </div>
@@ -266,9 +311,10 @@
                     <i class="fa-solid fa-waveform"></i>
                 </div>
 
-                <audio id="audio-player" controls style="width: 100%; filter: invert(1) hue-rotate(180deg);"></audio>
+                <audio id="audio-player" controls style="width: 100%; filter: invert(1) hue-rotate(180deg); margin-bottom: 1.5rem;"></audio>
                 
-                <p style="margin-top: 2rem; font-size: 0.85rem; color: var(--text-muted);">Listen to the AI-generated summary of this topic for quick revision.</p>
+                <p style="margin-bottom: 2rem; font-size: 0.85rem; color: var(--text-muted);">Listen to the AI-generated summary of this topic for quick revision.</p>
+                <button class="btn-study" onclick="closeAudio()">Back to Study</button>
             </div>
         </div>
     </div>

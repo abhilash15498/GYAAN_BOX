@@ -30,8 +30,8 @@ async def lifespan(app: FastAPI):
     logger.info("🚀 GYAANBox Backend Ready")
     logger.info("🌐 Frontend at: http://localhost:8000/ui/index.html")
     logger.info("📄 API Docs at: http://localhost:8000/docs")
-    if not os.environ.get("GOOGLE_API_KEY"):
-        logger.warning("⚠️  GOOGLE_API_KEY not set — MCQ/summary generation will use fallback mode")
+    if not os.environ.get("GROQ_API_KEY"):
+        logger.warning("⚠️  GROQ_API_KEY not set — MCQ/summary generation will use fallback mode")
     if not os.environ.get("YOUTUBE_API_KEY"):
         logger.info("ℹ️  YOUTUBE_API_KEY not set — video endpoint will return search URLs")
     yield

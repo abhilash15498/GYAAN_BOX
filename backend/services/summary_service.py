@@ -1,6 +1,6 @@
 """
 Summary and TTS service.
-Generates topic-level summaries using Gemini (with heuristic fallback).
+Generates topic-level summaries using Groq (with heuristic fallback).
 Converts summaries to audio via gTTS.
 """
 
@@ -9,39 +9,21 @@ import re
 import logging
 from typing import List, Dict, Optional
 
-import google.generativeai as genai
+from groq import Groq
 from gtts import gTTS
 
 from ..db.database import get_connection
+from ..utils.groq_utils import get_groq_client
 
 logger = logging.getLogger("gyaanbox.summary_service")
 
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "audio")
 
-# --- Lazy Gemini Setup ---
-_gemini_model = None
-_gemini_initialized = False
 
-
-def _get_gemini_model():
-    """Lazy-init Gemini model. Ensures load_dotenv() has already run."""
-    global _gemini_model, _gemini_initialized
-    if not _gemini_initialized:
-        _gemini_initialized = True
-        api_key = os.environ.get("GOOGLE_API_KEY")
-        if api_key:
-            genai.configure(api_key=api_key)
-            _gemini_model = genai.GenerativeModel("gemini-1.5-flash")
-            logger.info("✅ Gemini configured for summary generation")
-        else:
-            logger.warning("⚠️ GOOGLE_API_KEY not set — using heuristic summaries")
-    return _gemini_model
-
-
-def _generate_summary_with_gemini(topic: str, chunks: List[str]) -> Optional[str]:
-    """Use Gemini to generate a concise, educational summary."""
-    gemini = _get_gemini_model()
-    if not gemini:
+def _generate_summary_with_groq(topic: str, chunks: List[str], api_key: Optional[str] = None) -> Optional[str]:
+    """Use Groq to generate a concise, educational summary."""
+    client = get_groq_client(api_key)
+    if not client:
         return None
 
     context = "\n\n".join([f"Excerpt {i+1}: {c}" for i, c in enumerate(chunks[:5])])
@@ -61,15 +43,19 @@ INSTRUCTIONS:
 Return ONLY the summary text, nothing else."""
 
     try:
-        response = gemini.generate_content(prompt)
-        summary = response.text.strip()
-        if len(summary) > 50:  # Sanity check
-            logger.info(f"✅ Generated Gemini summary for '{topic}' ({len(summary)} chars)")
+        chat_completion = client.chat.completions.create(
+            messages=[{"role": "user", "content": prompt}],
+            model="llama-3.3-70b-versatile",
+            temperature=0.5
+        )
+        summary = chat_completion.choices[0].message.content.strip()
+        if len(summary) > 50:
+            logger.info(f"✅ Generated Groq summary for '{topic}' ({len(summary)} chars)")
             return summary
-        logger.warning(f"Gemini summary too short for '{topic}': {len(summary)} chars")
+        logger.warning(f"Groq summary too short for '{topic}': {len(summary)} chars")
         return None
     except Exception as e:
-        logger.error(f"Gemini summary generation failed: {e}", exc_info=True)
+        logger.error(f"Groq summary generation failed: {e}", exc_info=True)
         return None
 
 
@@ -104,7 +90,7 @@ def _generate_summary_heuristic(chunks: List[str]) -> str:
     return " ".join(summary_parts)
 
 
-def generate_summaries(topic: Optional[str] = None) -> List[Dict]:
+def generate_summaries(topic: Optional[str] = None, api_key: Optional[str] = None) -> List[Dict]:
     """
     Generate summaries for one or all topics.
     Uses Gemini when available, falls back to heuristic extraction.
@@ -139,8 +125,8 @@ def generate_summaries(topic: Optional[str] = None) -> List[Dict]:
             results.append({"topic": t, "summary": "No content found for this topic."})
             continue
 
-        # Try Gemini first, fall back to heuristic
-        summary = _generate_summary_with_gemini(t, chunk_texts)
+        # Try Groq first, fall back to heuristic
+        summary = _generate_summary_with_groq(t, chunk_texts, api_key)
         if not summary:
             logger.info(f"Using heuristic summary for '{t}'")
             summary = _generate_summary_heuristic(chunk_texts)
@@ -158,7 +144,7 @@ def generate_summaries(topic: Optional[str] = None) -> List[Dict]:
     return results
 
 
-def generate_tts(topic: str) -> Dict:
+def generate_tts(topic: str, api_key: Optional[str] = None) -> Dict:
     """
     Generate an MP3 audio file for a topic's summary using gTTS.
     Returns the file path.
@@ -166,7 +152,7 @@ def generate_tts(topic: str) -> Dict:
     os.makedirs(AUDIO_DIR, exist_ok=True)
 
     # Get or generate the summary
-    summaries = generate_summaries(topic=topic)
+    summaries = generate_summaries(topic=topic, api_key=api_key)
     if not summaries:
         raise ValueError(f"No content found for topic: {topic}")
 

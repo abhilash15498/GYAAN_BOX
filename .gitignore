@@ -6,8 +6,9 @@ venv/
 .env
 
 # Data & Audio (Local persistence)
-backend/data/
-backend/audio/
+data/
+audio/
+scratch/
 *.db
 *.index
 chunk_mapping.json

@@ -1,125 +1,123 @@
-# GYAANBox — RAG-based AI Study Assistant
+# 🎓 GYAANBox — Premium AI Study Assistant
 
-A fully local, zero-cost backend for an adaptive study assistant. Upload your notes, take smart quizzes, track weaknesses, and learn with audio + video resources.
+![GitHub License](https://img.shields.io/github/license/shriikriishna06/gyanbox?style=for-the-badge&color=6D28D9)
+![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=for-the-badge&logo=fastapi)
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FAISS](https://img.shields.io/badge/Vector_DB-FAISS-00F2FE?style=for-the-badge)
 
-## 🔧 Tech Stack
+**GyaanBox** is a high-performance, RAG-based (Retrieval-Augmented Generation) study assistant designed to transform static notes into interactive learning experiences. Upload your PDFs, and let AI generate summaries, smart quizzes, audio revision notes, and curated video recommendations.
 
-| Component | Technology |
+---
+
+## ✨ Features
+
+- 📑 **Smart PDF Indexing**: AI-powered text extraction and semantic chunking.
+- 🧠 **RAG-Powered MCQs**: Generates context-aware multiple-choice questions with detailed explanations.
+- 📉 **Weakness Analysis**: Tracks your quiz performance and identifies specific topics for improvement.
+- 🎧 **Audio Summaries**: Converts study material into high-quality speech for on-the-go learning.
+- 📺 **Curated Videos**: Intelligent YouTube search to find visual resources for complex topics.
+- 💎 **Premium UI**: A sleek, dark-themed interface built with glassmorphism and modern UX principles.
+
+---
+
+## 📸 Gallery
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" width="45%" alt="Dashboard" />
+  <img src="docs/screenshots/topics.png" width="45%" alt="Study Library" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/upload.png" width="45%" alt="Upload PDF" />
+  <img src="docs/screenshots/docs.png" width="45%" alt="API Documentation" />
+</p>
+
+---
+
+## 🛠️ Tech Stack
+
+| Category | Technology |
 |---|---|
-| API Framework | FastAPI |
-| Vector DB | FAISS (CPU) |
-| Embeddings | sentence-transformers (all-MiniLM-L6-v2) |
-| PDF Extraction | pdfplumber |
-| Database | SQLite |
-| Text-to-Speech | gTTS |
-| Video Search | YouTube Data API v3 (with fallback) |
+| **Backend** | FastAPI (Python) |
+| **Vector DB** | FAISS (CPU Optimized) |
+| **Embeddings** | Sentence-Transformers (`all-MiniLM-L6-v2`) |
+| **LLM Inference** | Groq API (Llama 3) |
+| **Database** | SQLite |
+| **OCR/Text** | pdfplumber |
+| **Frontend** | Vanilla JS, HTML5, CSS3 (Glassmorphism) |
 
-## 📦 Setup Instructions
+---
 
-### 1. Create Virtual Environment
+## 🚀 Getting Started
 
+### 1. Prerequisites
+- Python 3.10+
+- Groq API Key (Free tier available)
+
+### 2. Installation
 ```bash
-cd backend
+# Clone the repository
+git clone https://github.com/shriikriishna06/gyanbox.git
+cd gyanbox
+
+# Create virtual environment
 python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
 
-# Windows
-venv\Scripts\activate
-
-# macOS/Linux
-source venv/bin/activate
-```
-
-### 2. Install Dependencies
-
-```bash
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-> **Note:** The `sentence-transformers` model (~80MB) will download automatically on first request.
+### 3. Configuration
+Create a `.env` file in the root directory:
+```env
+GROQ_API_KEY=your_groq_key_here
+YOUTUBE_API_KEY=your_youtube_key_here (optional)
+```
 
-### 3. (Optional) Set YouTube API Key
-
+### 4. Running the App
 ```bash
-# Windows
-set YOUTUBE_API_KEY=your_api_key_here
+# Start the FastAPI server
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```
+Visit **`http://localhost:8000/ui/index.html`** to access the dashboard.
 
-# macOS/Linux
-export YOUTUBE_API_KEY=your_api_key_here
+---
+
+## 📐 Architecture
+
+```mermaid
+graph TD
+    A[PDF Upload] --> B[Text Extraction]
+    B --> C[Semantic Chunking]
+    C --> D[FAISS Vector Index]
+    D --> E[RAG Retrieval]
+    E --> F[MCQ Generation]
+    E --> G[Topic Summaries]
+    G --> H[gTTS Audio Engine]
+    F --> I[Weakness Tracker]
 ```
 
-If no key is set, the `/videos` endpoint returns YouTube search URLs as a fallback.
+---
 
-### 4. Run the Server
+## 📂 Project Structure
 
-```bash
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```text
+├── backend/
+│   ├── main.py              # Entry Point
+│   ├── routes/              # API Endpoints
+│   ├── services/            # Business Logic (RAG, MCQ, TTS)
+│   ├── utils/               # Embeddings & PDF processing
+│   └── db/                  # SQLite Schema
+├── frontend/                # Glassmorphism UI
+├── docs/screenshots/        # UI Documentation
+├── data/                    # FAISS & SQLite (Git ignored)
+└── requirements.txt         # Dependencies
 ```
 
-### 5. Open API Docs
+---
 
-Navigate to: [http://localhost:8000/docs](http://localhost:8000/docs)
+## 📜 License
+Distributed under the MIT License. See `LICENSE` for more information.
 
-## 🎯 API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/upload` | Upload a PDF file for processing |
-| `POST` | `/generate-mcq` | Generate MCQs (topic/full/weakness mode) |
-| `POST` | `/submit-answer` | Submit a quiz answer |
-| `GET` | `/weakness` | Get weakness analysis |
-| `GET` | `/topics` | List all extracted topics |
-| `POST` | `/summary` | Generate topic summaries |
-| `POST` | `/tts` | Generate audio for a topic |
-| `GET` | `/videos?topic=...` | Get YouTube video suggestions |
-
-## 🚀 Demo Flow
-
-1. **Upload** → `POST /upload` with a PDF file
-2. **Topics** → `GET /topics` to see extracted topics
-3. **Quiz** → `POST /generate-mcq` with `{"mode": "topic", "topic": "Machine Learning", "num_questions": 5}`
-4. **Answer** → `POST /submit-answer` with `{"question_id": "...", "selected_option": "B"}`
-5. **Weakness** → `GET /weakness` to see weak areas
-6. **Adaptive** → `POST /generate-mcq` with `{"mode": "weakness", "num_questions": 5}`
-7. **Audio** → `POST /tts` with `{"topic": "Machine Learning"}`
-8. **Videos** → `GET /videos?topic=Machine+Learning`
-
-## 📁 Project Structure
-
-```
-backend/
-├── app/
-│   ├── main.py              # FastAPI app entry point
-│   ├── routes/
-│   │   ├── upload.py         # PDF upload endpoint
-│   │   ├── mcq.py            # MCQ generation endpoint
-│   │   ├── quiz.py           # Answer submission + weakness
-│   │   ├── topics.py         # Topic listing
-│   │   ├── summary.py        # Summary + TTS endpoints
-│   │   └── videos.py         # YouTube video suggestions
-│   ├── services/
-│   │   ├── upload_service.py  # PDF processing pipeline
-│   │   ├── retrieval_service.py # RAG retrieval logic
-│   │   ├── mcq_service.py     # Rule-based MCQ generation
-│   │   ├── quiz_service.py    # Answer tracking + weakness
-│   │   ├── summary_service.py # Summaries + gTTS
-│   │   └── video_service.py   # YouTube search
-│   ├── models/
-│   │   └── schemas.py         # Pydantic request/response models
-│   ├── utils/
-│   │   ├── text_processing.py # PDF extraction, chunking, topics
-│   │   └── embeddings.py      # FAISS + sentence-transformers
-│   └── db/
-│       └── database.py        # SQLite setup
-├── data/                      # Uploaded files, FAISS index, SQLite DB
-├── audio/                     # Generated MP3 files
-├── requirements.txt
-└── README.md
-```
-
-## ⚠️ Notes
-
-- **No GPU required** — all models run on CPU
-- **No paid APIs** — everything is free and open-source
-- **First upload is slower** — the embedding model downloads on first use (~80MB)
-- **SQLite DB** is stored in `data/gyaanbox.db`
-- **FAISS index** is stored in `data/faiss.index`
+---
+<p align="center">Made with ❤️ for modern learners</p>

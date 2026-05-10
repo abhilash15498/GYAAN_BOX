@@ -85,8 +85,13 @@ class WeaknessResponse(BaseModel):
 
 # ─── Topics ──────────────────────────────────────────────────────────
 
+class TopicInfo(BaseModel):
+    name: str
+    accuracy: float = 0.0
+    total_attempts: int = 0
+
 class TopicsResponse(BaseModel):
-    topics: List[str]
+    topics: List[TopicInfo]
     count: int
 
 

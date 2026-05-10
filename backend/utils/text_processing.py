@@ -1,6 +1,6 @@
 """
 Text extraction, cleaning, chunking, and topic extraction utilities.
-Uses Gemini for intelligent topic extraction with heuristic fallback.
+Uses Groq for intelligent topic extraction with heuristic fallback.
 """
 
 import os
@@ -12,6 +12,7 @@ from typing import List, Dict, Tuple, Optional
 from collections import Counter
 
 import pdfplumber
+from .groq_utils import get_groq_client
 
 logger = logging.getLogger("gyaanbox.text_processing")
 
@@ -117,23 +118,18 @@ def chunk_text(text: str, min_words: int = 150, max_words: int = 300, overlap_wo
     return chunks
 
 
-def _extract_topics_with_gemini(chunks: List[str], max_topics: int = 10) -> Optional[List[str]]:
+def _extract_topics_with_groq(chunks: List[str], max_topics: int = 10, api_key: Optional[str] = None) -> Optional[List[str]]:
     """
-    Use Gemini to extract meaningful topics from the text chunks.
-    Returns None if Gemini is unavailable or fails.
+    Use Groq to extract meaningful topics from the text chunks.
+    Returns None if Groq is unavailable or fails.
     """
     try:
-        import google.generativeai as genai
-
-        api_key = os.environ.get("GOOGLE_API_KEY")
-        if not api_key:
+        client = get_groq_client(api_key)
+        if not client:
             return None
-
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
-
+        
         # Send a representative sample of the text
-        sample_text = "\n\n".join(chunks[:5])[:3000]  # First 5 chunks, max 3000 chars
+        sample_text = "\n\n".join(chunks[:5])[:3000]
 
         prompt = f"""Analyze this educational/study text and extract the {max_topics} most important topics or subject areas covered.
 
@@ -149,35 +145,47 @@ INSTRUCTIONS:
 
 Example output: ["Machine Learning", "Neural Networks", "Data Preprocessing"]"""
 
-        response = model.generate_content(prompt)
-        raw = response.text.strip()
+        chat_completion = client.chat.completions.create(
+            messages=[{"role": "user", "content": prompt}],
+            model="llama-3.3-70b-versatile",
+            temperature=0.1,
+            response_format={"type": "json_object"}
+        )
+        
+        raw = chat_completion.choices[0].message.content
+        data = json.loads(raw)
+        
+        # Groq with json_object might return {"topics": [...]} or just the array if we are lucky
+        # But usually we should ask for a specific key
+        if isinstance(data, list):
+            topics = data
+        elif isinstance(data, dict):
+            # Try to find a list in the dict
+            topics = next((v for v in data.values() if isinstance(v, list)), [])
+        else:
+            topics = []
 
-        # Parse JSON
-        clean_json = re.sub(r'```json\s*|\s*```', '', raw).strip()
-        topics = json.loads(clean_json)
-
-        if isinstance(topics, list) and len(topics) >= 2:
-            # Clean up: ensure they're strings and reasonable length
+        if topics and len(topics) >= 2:
             topics = [str(t).strip() for t in topics if isinstance(t, str) and 2 <= len(t.strip()) <= 50]
             if topics:
-                logger.info(f"✅ Gemini extracted {len(topics)} topics: {topics}")
+                logger.info(f"✅ Groq extracted {len(topics)} topics: {topics}")
                 return topics[:max_topics]
 
-        logger.warning("Gemini topic extraction returned insufficient results")
+        logger.warning("Groq topic extraction returned insufficient results")
         return None
 
     except Exception as e:
-        logger.warning(f"Gemini topic extraction failed: {e}")
+        logger.warning(f"Groq topic extraction failed: {e}")
         return None
 
 
-def extract_topics(chunks: List[str], max_topics: int = 10) -> List[str]:
+def extract_topics(chunks: List[str], max_topics: int = 10, api_key: Optional[str] = None) -> List[str]:
     """
     Extract topics from text chunks.
     Tries Gemini first for intelligent extraction, falls back to heuristic.
     """
-    # Try Gemini first
-    topics = _extract_topics_with_gemini(chunks, max_topics)
+    # Try Groq first
+    topics = _extract_topics_with_groq(chunks, max_topics, api_key)
     if topics:
         return topics
 

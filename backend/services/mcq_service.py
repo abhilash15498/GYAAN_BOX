@@ -1,7 +1,7 @@
 """
 MCQ generation service.
-Uses Gemini for high-quality MCQs with explanations and misconception tags.
-Falls back to rule-based generation when Gemini is unavailable.
+Uses Groq for high-quality MCQs with explanations and misconception tags.
+Falls back to rule-based generation when Groq is unavailable.
 """
 
 import os
@@ -12,42 +12,30 @@ import json
 import logging
 from typing import List, Dict, Optional
 
-import google.generativeai as genai
+from groq import Groq
 from ..db.database import get_connection
 from .retrieval_service import retrieve_chunks
 
+from ..utils.groq_utils import get_groq_client
+
 logger = logging.getLogger("gyaanbox.mcq_service")
 
-# --- Lazy Gemini Setup (reads API key at first use, not import time) ---
-_model = None
-_model_initialized = False
 
-
-def _get_gemini_model():
-    """Lazy-init Gemini model. Ensures load_dotenv() has already run."""
-    global _model, _model_initialized
-    if not _model_initialized:
-        _model_initialized = True
-        api_key = os.environ.get("GOOGLE_API_KEY")
-        if api_key:
-            genai.configure(api_key=api_key)
-            _model = genai.GenerativeModel("gemini-1.5-flash")
-            logger.info("✅ Gemini configured for MCQ generation")
-        else:
-            logger.warning("⚠️ GOOGLE_API_KEY not set — using fallback MCQ generator")
-    return _model
-
-
-def _generate_with_gemini(prompt: str) -> Optional[str]:
-    """Call Gemini API with error handling and logging."""
-    gemini = _get_gemini_model()
-    if not gemini:
+def _generate_with_groq(prompt: str, api_key: Optional[str] = None) -> Optional[str]:
+    """Call Groq API with error handling and logging."""
+    client = get_groq_client(api_key)
+    if not client:
         return None
     try:
-        response = gemini.generate_content(prompt)
-        return response.text
+        chat_completion = client.chat.completions.create(
+            messages=[{"role": "user", "content": prompt}],
+            model="llama-3.3-70b-versatile",
+            temperature=0.3,
+            response_format={"type": "json_object"}
+        )
+        return chat_completion.choices[0].message.content
     except Exception as e:
-        logger.error(f"Gemini API call failed: {e}", exc_info=True)
+        logger.error(f"Groq API call failed: {e}", exc_info=True)
         return None
 
 
@@ -150,30 +138,31 @@ def _parse_gemini_mcqs(response_text: str, topic: Optional[str]) -> Optional[Lis
             valid_mcqs.append(q)
 
         if valid_mcqs:
-            logger.info(f"✅ Parsed {len(valid_mcqs)} MCQs from Gemini response")
+            logger.info(f"✅ Parsed {len(valid_mcqs)} MCQs from Groq response")
             return valid_mcqs
 
-        logger.warning("No valid MCQs after parsing Gemini response")
+        logger.warning("No valid MCQs after parsing Groq response")
         return None
 
     except json.JSONDecodeError as e:
-        logger.warning(f"Failed to parse Gemini JSON: {e}")
-        logger.debug(f"Raw Gemini response:\n{response_text[:500]}")
+        logger.warning(f"Failed to parse Groq JSON: {e}")
+        logger.debug(f"Raw Groq response:\n{response_text[:500]}")
         return None
     except Exception as e:
-        logger.error(f"Unexpected error parsing Gemini MCQs: {e}", exc_info=True)
+        logger.error(f"Unexpected error parsing Groq MCQs: {e}", exc_info=True)
         return None
 
 
 def generate_mcqs_from_chunks(
     chunks: List[Dict],
     num_questions: int = 5,
-    topic: Optional[str] = None
+    topic: Optional[str] = None,
+    api_key: Optional[str] = None
 ) -> List[Dict]:
     """Generate MCQs from text chunks using Gemini or fallback."""
 
-    # --- Try Gemini first ---
-    if _get_gemini_model():
+    # --- Try Groq first ---
+    if get_groq_client(api_key):
         context = "\n\n".join([f"Source {i+1}: {c['text']}" for i, c in enumerate(chunks[:5])])
         prompt = f"""You are an expert educator. Generate exactly {num_questions} high-quality multiple-choice questions based on the following study material.
 
@@ -188,35 +177,60 @@ REQUIREMENTS:
 - Each wrong answer should represent a common misconception
 - Provide a brief explanation for each option
 
-OUTPUT FORMAT: Return ONLY a JSON array (no markdown, no extra text):
-[
-  {{
-    "question": "What is...?",
-    "options": {{
-      "A": {{"text": "Answer text", "explanation": "Why this is correct/wrong", "misconception": null}},
-      "B": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}},
-      "C": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}},
-      "D": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}}
-    }},
-    "correct_answer": "A",
-    "topic": "{topic or 'General'}"
-  }}
-]
+OUTPUT FORMAT: Return ONLY a JSON array under the key "mcqs":
+{{
+  "mcqs": [
+    {{
+      "question": "What is...?",
+      "options": {{
+        "A": {{"text": "Answer text", "explanation": "Why this is correct/wrong", "misconception": null}},
+        "B": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}},
+        "C": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}},
+        "D": {{"text": "Answer text", "explanation": "Why this is wrong", "misconception": "type_of_misconception"}}
+      }},
+      "correct_answer": "A",
+      "topic": "{topic or 'General'}"
+    }}
+  ]
+}}"""
 
-The correct answer's misconception should always be null. Return ONLY the JSON array."""
-
-        logger.info(f"Requesting {num_questions} MCQs from Gemini...")
-        response_text = _generate_with_gemini(prompt)
+        logger.info(f"Requesting {num_questions} MCQs from Groq...")
+        response_text = _generate_with_groq(prompt, api_key)
 
         if response_text:
-            mcqs = _parse_gemini_mcqs(response_text, topic)
-            if mcqs:
-                _store_questions(mcqs)
-                return mcqs[:num_questions]
+            mcqs_data = json.loads(response_text)
+            mcqs = mcqs_data.get("mcqs", []) if isinstance(mcqs_data, dict) else mcqs_data
+            
+            # Shuffle options to avoid "Always A" syndrome from LLMs
+            for q in mcqs:
+                if "options" in q and "correct_answer" in q:
+                    # Get correct answer text
+                    correct_label = q["correct_answer"]
+                    correct_text = q["options"][correct_label]["text"]
+                    
+                    # Convert options to list for shuffling
+                    opts_list = list(q["options"].values())
+                    random.shuffle(opts_list)
+                    
+                    # Reconstruct options dict and find new correct label
+                    new_options = {}
+                    new_correct_label = "A"
+                    for i, label in enumerate("ABCD"):
+                        new_options[label] = opts_list[i]
+                        if opts_list[i]["text"] == correct_text:
+                            new_correct_label = label
+                    
+                    q["options"] = new_options
+                    q["correct_answer"] = new_correct_label
+
+            parsed_mcqs = _parse_gemini_mcqs(json.dumps(mcqs), topic) # Reusing parser
+            if parsed_mcqs:
+                _store_questions(parsed_mcqs)
+                return parsed_mcqs[:num_questions]
             else:
-                logger.warning("Gemini response couldn't be parsed, falling back to rule-based")
+                logger.warning("Groq response couldn't be parsed, falling back to rule-based")
         else:
-            logger.warning("No Gemini response, falling back to rule-based")
+            logger.warning("No Groq response, falling back to rule-based")
 
     # --- Fallback: rule-based generation ---
     logger.info("Using rule-based MCQ generation (fallback)")
@@ -286,7 +300,7 @@ def _store_questions(mcqs: List[Dict]):
     conn.close()
 
 
-def generate_mcqs(mode: str, topic: Optional[str] = None, num_questions: int = 5) -> List[Dict]:
+def generate_mcqs(mode: str, topic: Optional[str] = None, num_questions: int = 5, api_key: Optional[str] = None) -> List[Dict]:
     """
     Main MCQ generation entry point.
     Retrieves relevant chunks via RAG and generates MCQs.
@@ -314,4 +328,4 @@ def generate_mcqs(mode: str, topic: Optional[str] = None, num_questions: int = 5
         chunks = [{"chunk_id": r["chunk_id"], "text": r["text"], "topic": r["topic"]} for r in cursor.fetchall()]
         conn.close()
 
-    return generate_mcqs_from_chunks(chunks, num_questions=num_questions, topic=topic)
+    return generate_mcqs_from_chunks(chunks, num_questions=num_questions, topic=topic, api_key=api_key)
